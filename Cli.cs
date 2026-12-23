@@ -22,7 +22,13 @@ lmm [--home 仓库] [--game 游戏目录] [--cache 缓存根目录] 命令
     public static int Main(string[] raw){
         AppContext.SetSwitch("Switch.System.IO.UseLegacyPathHandling",false);
         AppContext.SetSwitch("Switch.System.IO.BlockLongPaths",false);
+#if SINGLE_FILE
+        // A windowed worker has redirected pipes but no attached console.
+        Console.SetOut(new StreamWriter(Console.OpenStandardOutput(),Fs.Utf){AutoFlush=true});
+        Console.SetError(new StreamWriter(Console.OpenStandardError(),Fs.Utf){AutoFlush=true});
+#else
         Console.OutputEncoding=new UTF8Encoding(false);
+#endif
         try{
             var args=raw.ToList();
             Func<string,string> read=key=>{int idx=args.IndexOf(key);if(idx<0)return null;string v=args[idx+1];args.RemoveRange(idx,2);return v;};

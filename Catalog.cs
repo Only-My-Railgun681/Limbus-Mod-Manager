@@ -18,15 +18,29 @@ public class Descriptor {
 }
 public interface IPackageRecognizer { Descriptor Describe(Mod item); }
 public interface ILoaderAdapter { string Name{get;} bool Ready(Audit scan); }
-sealed class DataRecognizer:IPackageRecognizer {
+public sealed class DataRecognizer:IPackageRecognizer {
     public Descriptor Describe(Mod m){
+        if(String.IsNullOrWhiteSpace(m.Folder))return null;
         var dir=Path.Combine(AppDomain.CurrentDomain.BaseDirectory,"adapters");
-        if(!Directory.Exists(dir))return null;
-        Fs.Safe(dir);
-        foreach(var file in Directory.GetFiles(dir,"*.json").OrderBy(x=>x)){
-            var d=Manager.Meta(file);
-            if(!String.IsNullOrWhiteSpace(d.Folder)&&Fs.Eq.Equals(d.Folder,m.Folder))return d;
+        // Explicit data-only overrides take precedence over built-in definitions.
+        if(Directory.Exists(dir)){
+            Fs.Safe(dir);
+            foreach(var file in Directory.GetFiles(dir,"*.json").OrderBy(x=>x)){
+                var d=Manager.Meta(file);
+                if(Fs.Eq.Equals(d.Folder,m.Folder))return d;
+            }
         }
+#if SINGLE_FILE
+        var asm=typeof(DataRecognizer).Assembly;
+        foreach(string key in asm.GetManifestResourceNames().Where(n=>n.StartsWith("Lmm.adapters.",StringComparison.Ordinal)).OrderBy(n=>n,StringComparer.Ordinal)){
+            using(var stream=asm.GetManifestResourceStream(key))
+            using(var reader=new StreamReader(stream,Fs.Utf)){
+                Fs.Need(stream.Length<131072,"声明文件过大");
+                var d=Manager.ParseMeta(Fs.Json().Deserialize<Dictionary<string,object>>(reader.ReadToEnd()));
+                if(Fs.Eq.Equals(d.Folder,m.Folder))return d;
+            }
+        }
+#endif
         return null;
     }
 }
@@ -68,7 +82,10 @@ public partial class Manager {
     }
     internal static Descriptor Meta(string file){
         Fs.Safe(file);Fs.Need(new FileInfo(file).Length<131072,"声明文件过大");
-        var map=ReadMap(file);
+        return ParseMeta(ReadMap(file));
+    }
+    internal static Descriptor ParseMeta(Dictionary<string,object> map){
+        Fs.Need(map!=null,"声明文件为空");
         Fs.Need(map.Keys.All(k=>new[]{"folder","name","author","id","version","sinner","cover","requires","mutex","hooks","options","tags","description","pluginnames"}.Contains(k,Fs.Eq)),"不支持的清单字段。只允许纯数据选项");
         return Fs.Json().ConvertToType<Descriptor>(map);
     }

@@ -18,7 +18,7 @@ using IO=System.IO.Path;
 
 partial class Desktop {
  const string Gold="#FFD23F",Blue="#5AAAFF",Light="#F2EFE4",Muted="#A9A596",Gray="#979DA7",Dark="#1A1D21",Surface="#14171C",Ground="#0C0E11",Ink="#14120A",Edge="#30353C",Good=Blue,Bad="#E5484D";
- const string Credit="Only.My.Railgun × Gemini × ChatGPT";
+ const string Credit="Only.My.Railgun × Antigravity × Codex";
  static readonly Dictionary<string,BitmapImage> art=new Dictionary<string,BitmapImage>();
  static readonly string[] pageNames={"部署","冲突","加载器","存储","诊断","设置","标签"};
  static readonly string[] symbols={"\uE8F1","\uE8FD","\uE950","\uE7B8","\uE9D9","\uE713"};
@@ -176,7 +176,12 @@ partial class Desktop {
   if(tab==4)Diagnostics(d,false);
   if(tab==5){if(about)Diagnostics(d,true);else Settings(d);}
  }
- void Info(string heading,IEnumerable<string> files){
+ void LicenseInfo(){
+  using(var stream=typeof(Desktop).Assembly.GetManifestResourceStream("Lmm.LICENSE"))
+  using(var reader=new StreamReader(stream,Fs.Utf))
+   Info("非商业使用与署名许可",reader.ReadToEnd().Replace("\r","").Split('\n'),true);
+ }
+ void Info(string heading,IEnumerable<string> files,bool wrap=false){
   var list=files.ToArray();string joined=String.Join(Environment.NewLine,list);
   Window dialog=null;
   var panel=new DockPanel();
@@ -187,6 +192,7 @@ partial class Desktop {
   At(bar,1,H(copy,Gap(close,8)));
   DockPanel.SetDock(bar,Dock.Bottom);panel.Children.Add(Gap(bar,0,12,0,0));
   var text=new TextBox{Text=joined,IsReadOnly=true,TextWrapping=TextWrapping.NoWrap,FontFamily=new FontFamily("Consolas"),FontSize=13,Foreground=B(Light),Background=B(Ground),BorderBrush=B(Edge),BorderThickness=new Thickness(1),VerticalContentAlignment=VerticalAlignment.Top,HorizontalScrollBarVisibility=ScrollBarVisibility.Auto,VerticalScrollBarVisibility=ScrollBarVisibility.Auto,Padding=Pad(12,10)};
+  if(wrap){text.TextWrapping=TextWrapping.Wrap;text.HorizontalScrollBarVisibility=ScrollBarVisibility.Disabled;text.FontFamily=win.FontFamily;text.FontSize=15;}
   panel.Children.Add(text);
   dialog=Dialog(heading,765,510,panel);Present(dialog);
  }
@@ -329,6 +335,9 @@ partial class Desktop {
   }
  }
  [STAThread]static int Main(string[] args){
+#if SINGLE_FILE
+  if(args.Length>0&&args[0]=="--worker")return Cli.Main(args.Skip(1).ToArray());
+#endif
   AppContext.SetSwitch("Switch.System.IO.UseLegacyPathHandling",false);
   AppContext.SetSwitch("Switch.System.IO.BlockLongPaths",false);
   AppContext.SetSwitch("Switch.System.Windows.DoNotScaleForDpiChanges",false);

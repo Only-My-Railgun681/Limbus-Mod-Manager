@@ -19,8 +19,8 @@ partial class Desktop {
   opts=new List<Option>();
   if(Manager.Eligible(x)){
    try{
-    var d=Fs.Load<Descriptor>(Fs.At(AppDomain.CurrentDomain.BaseDirectory,"adapters/"+x.Folder+".json"));
-    if(Fs.Eq.Equals(d.Folder,x.Folder)&&d.Options!=null)
+    var d=new DataRecognizer().Describe(x);
+    if(d!=null&&d.Options!=null)
      opts=d.Options.Where(o=>o!=null&&!String.IsNullOrWhiteSpace(o.Id)&&!String.IsNullOrWhiteSpace(o.Name)).ToList();
    }catch(Exception ex){System.Diagnostics.Debug.WriteLine(ex.Message);}
   }

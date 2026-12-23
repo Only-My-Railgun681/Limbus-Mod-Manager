@@ -1,8 +1,12 @@
 # LMM · Limbus Mod Manager
 
-《边狱公司》Windows x64 模组管理器。LMM 可以管理本地模组、查看冲突和备份，还可以让兼容的 BepInEx 与原版 LVH 模组一起运行。
+## [下载 LimbusModManager.exe](https://github.com/Only-My-Railgun681/Limbus-Mod-Manager/releases/download/v0.3.0/LimbusModManager.exe)
 
-**[下载 Windows x64 便携版 v0.3.0](https://github.com/Only-My-Railgun681/Limbus-Mod-Manager/releases/download/v0.3.0/LimbusModManager-v0.3.0-win-x64.zip)** · [版本说明与 SHA-256](https://github.com/Only-My-Railgun681/Limbus-Mod-Manager/releases/tag/v0.3.0) · [反馈问题](https://github.com/Only-My-Railgun681/Limbus-Mod-Manager/issues)
+**Windows 10/11 64 位，下载这一个文件，双击即可。** 系统一般已自带运行环境。只有旧系统提示缺失时，才需要安装 [.NET Framework 4.8 运行时](https://dotnet.microsoft.com/download/dotnet-framework/net48)。
+
+LMM 是《边狱公司》的模组管理器。可以管理本地模组、查看冲突和备份，还可以让兼容的 BepInEx 与原版 LVH 模组一起运行。
+
+[版本说明与 SHA-256](https://github.com/Only-My-Railgun681/Limbus-Mod-Manager/releases/latest) · [反馈问题](https://github.com/Only-My-Railgun681/Limbus-Mod-Manager/issues)
 
 > **仅限非商业用途，源码可见。** 可以免费使用、学习、研究、修改及免费分享。严禁任何形式的商用、倒卖、付费搬运或二次打包收费。修改或转载须保留版权声明、[完整许可](LICENSE)与联合署名 **Only.My.Railgun × Antigravity × Codex**。
 >
@@ -16,8 +20,8 @@
 
 ## 第一次使用
 
-1. 确认系统有 .NET Framework 4.8。先让 Steam 版游戏下载完资源，然后退出游戏。
-2. 将程序完整解压到可写目录，保留 `LimbusModManager.exe`、`Lmm.Core.dll`、`lmm.exe` 与 `adapters` 的相对位置。程序目录请与游戏、缓存和模组库分开。
+1. 先让 Steam 版游戏下载完资源，然后退出游戏。
+2. 将上方的单文件版放进单独的文件夹，和游戏、缓存、模组库分开。无需解压，也不用再下载 ZIP 或源码。
 3. 打开 `LimbusModManager.exe`，在「存储」核对游戏与 Unity 缓存目录。
 4. 把完整模组包拖入「部署」页，展开选择需要的组件。遇到前置安装或插件信任提示，先核对来源。安装前置会立即写入游戏目录。
 5. 退出游戏后点「部署」。有冲突时先选留，遇到本机缓存差异时先核对备份提示。需要事先检查文件时，可用「更多操作 → 查看改动清单」。
@@ -35,9 +39,15 @@
 
 通过「更多操作 → 导出求助包（隐藏隐私）」生成诊断材料。发送前请自行复核，并说明游戏版本、模组版本和复现步骤。
 
+## 已经在用 ZIP 版
+
+原 ZIP 版仍可用，需保留其中的 DLL、后台程序和适配文件。切换到单文件版时，退出旧版，直接打开上方下载的新 EXE。默认沿用同一 Windows 用户的本机模组库、设置和备份。不要同时运行两版，也不要删除原有管理器数据。
+
+单文件版内置适配表。同目录下可选的 `adapters/*.json` 仍优先读取。语音和封面处理会短暂启动第二个同名后台进程。
+
 ## 从源码构建
 
-在 Windows x64 上安装 .NET Framework 4.8 和 PowerShell 7。在源码目录运行 `pwsh -NoProfile -File ./build.ps1`。构建产物位于 `bin/`。
+在 Windows x64 上安装 .NET Framework 4.8 和 PowerShell 7。使用当前分支的源码，在源码目录运行 `pwsh -NoProfile -File ./build.ps1 -SingleFile`，生成 `bin/single/LimbusModManager.exe`。省略 `-SingleFile` 可构建含独立命令行程序的多文件版。原始 v0.3.0 标签保留 ZIP 版源码。
 
 本项目为非官方社区工具。程序不附带游戏、加载器或第三方模组。适配描述和文件校验值仅用于本机识别。
 

@@ -350,7 +350,10 @@ partial class Desktop {
   LogViewer(d,settings,false);
   if(settings){
    d.Children.Add(Gap(Line(),0,16,0,13));var brand=GridOf(0,-1);At(brand,0,T("关于   /   Limbus Mod Manager",16,Light,true));At(brand,1,T("v0.3.0  C-Edition",14,Blue,true,Mono));d.Children.Add(brand);
-   d.Children.Add(Gap(T("联合创作｜"+Credit,14,Light),0,7,0,9));
+   var credit=GridOf(0,-1);
+   At(credit,0,T("联合创作｜"+Credit,14,Light));
+   At(credit,1,SmallAction("使用许可",LicenseInfo));
+   d.Children.Add(Gap(credit,0,7,0,9));
   }
  }
  void LogViewer(StackPanel d,bool settings,bool loaderOnly){

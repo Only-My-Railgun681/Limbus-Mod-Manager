@@ -17,7 +17,13 @@ partial class Desktop {
   return RunWorker(verb+" "+item.Id+" "+bank.Hash+extra);
  }
  string RunWorker(string args){
-  var si=new ProcessStartInfo(Path.Combine(AppDomain.CurrentDomain.BaseDirectory,"lmm.exe"),args){
+#if SINGLE_FILE
+  string worker=typeof(Desktop).Assembly.Location;
+  args="--worker "+args;
+#else
+  string worker=Path.Combine(AppDomain.CurrentDomain.BaseDirectory,"lmm.exe");
+#endif
+  var si=new ProcessStartInfo(worker,args){
     UseShellExecute=false,CreateNoWindow=true,RedirectStandardOutput=true,RedirectStandardError=true,
     StandardOutputEncoding=Encoding.UTF8,StandardErrorEncoding=Encoding.UTF8,WorkingDirectory=AppDomain.CurrentDomain.BaseDirectory};
   si.EnvironmentVariables["LMM_HOME"]=m.Home;
