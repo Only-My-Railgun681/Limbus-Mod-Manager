@@ -1,0 +1,28 @@
+{
+  "Folder": "CertainSinclair",
+  "Author": "Only.My.Railgun × Gemini × ChatGPT",
+  "Options": [
+    {
+      "Id": "voice",
+      "Name": "战斗语音与字幕",
+      "Targets": [
+        "BepInEx/plugins/CertainSinclair/CertainSinclairVoice.dll",
+        "BepInEx/plugins/CertainSinclair/Voice/"
+      ]
+    },
+    {
+      "Id": "cards",
+      "Name": "投影预览与切入图",
+      "Targets": [
+        "BepInEx/plugins/CertainSinclair/CertainSinclairCards.dll"
+      ]
+    }
+  ],
+  "PluginNames": {
+    "local.certainsinclair.showcase.11018": "S7 战斗演出",
+    "local.certainsinclair.star.native.211": "星星剧情特效",
+    "local.certainsinclair.starhud.1101806": "星星 HUD",
+    "local.certainsinclair.text.11018": "中文界面与文本",
+    "local.certainsinclair.frames.11018": "技能框与图标"
+  }
+}

@@ -1,0 +1,16 @@
+{
+  "Folder": "PurpleTear10415",
+  "Author": "",
+  "Options": [
+    {
+      "Id": "music",
+      "Name": "战斗音乐",
+      "Targets": [
+        "BepInEx/plugins/PurpleTear10415/PurpleTearMusic.dll"
+      ]
+    }
+  ],
+  "PluginNames": {
+    "local.purpletear.battle.10415": "战斗演出"
+  }
+}

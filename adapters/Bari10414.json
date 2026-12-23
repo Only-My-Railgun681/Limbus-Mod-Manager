@@ -1,0 +1,22 @@
+{
+  "Folder": "Bari10414",
+  "Author": "",
+  "Options": [
+    {
+      "Id": "voice",
+      "Name": "角色语音",
+      "Targets": [
+        "BepInEx/plugins/Bari10414/BariVoice.dll",
+        "BepInEx/plugins/Bari10414/Voice/"
+      ]
+    }
+  ],
+  "PluginNames": {
+    "local.bari.coinart": "硬币美术",
+    "local.bari.inline10414": "文本内嵌图标",
+    "local.bari.shin10414": "Shin 特效",
+    "local.bari.frames10414": "技能框",
+    "local.bari.statusicons10414": "状态图标",
+    "local.bari.text10414": "角色文本"
+  }
+}
