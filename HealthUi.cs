@@ -10,15 +10,16 @@ using Lmm;
 
 partial class Desktop {
  List<Finding> health=new List<Finding>();
- bool NeedsAttention {get{return health.Any(x=>x.Actionable||x.Release)||scan!=null&&scan.Failures.Any(x=>x.Actionable);}}
+ bool NeedsAttention {get{return health.Any(x=>x.Actionable||x.Release)||scan!=null&&(scan.BepNote!=""||scan.Failures.Any(x=>x.Actionable));}}
  void WatchGame(){
   bool wasRunning=Manager.Running();
   var watch=new DispatcherTimer{Interval=TimeSpan.FromSeconds(4)};
   watch.Tick+=delegate{
    if(busy||saving||dragging||PopupOpen||!win.IsEnabled||m==null)return;
    bool running=Manager.Running();
-   if(wasRunning&&!running)Work("正在核对本次游戏日志…",()=>"", "",()=>{
-    if(scan.Failures.Any()){notice="本次扫描有报错记录，可在「诊断」查看线索";Bar();}
+   // Steam can replace the game while the manager stays open.
+   if(!running&&(wasRunning||m.GameFileChanged(scan)))Work(wasRunning?"正在核对本次游戏日志…":"正在核对更新后的加载器…",()=>"", "",()=>{
+    if(scan.BepNote!=""||scan.Failures.Any()){notice=scan.BepNote!=""?"BepInEx 尚未就绪，请查看「诊断」":"本次扫描有报错记录，可在「诊断」查看线索";Bar();}
    });
    wasRunning=running;
   };
@@ -38,8 +39,14 @@ partial class Desktop {
   if(!scan.GameReady)d.Children.Add(Para("请先确认游戏目录。",Muted));
   else if(health.Count==0)d.Children.Add(Gap(Para("已选模组与当前游戏版本匹配，暂未发现失效文件。",Blue,14),0,6,0,8));
   else{
-   d.Children.Add(Para("仅检查已启用或已部署的文件。版本差异可能来自更新或外部修改。",Muted));
-   foreach(var set in health.GroupBy(f=>new{f.Id,f.Option,f.Reason})){
+   if(scan.BepNote!=""){
+    var info=new StackPanel();info.Children.Add(Para(scan.BepNote,Gold,14));
+    info.Children.Add(Gap(Para(scan.BepEvidence,Muted,12),0,4));
+    d.Children.Add(Gap(Box(info,Dark,12,10,Edge),0,7,0,6));
+   }
+   var other=health.Where(f=>f.Source!="加载器");
+   if(other.Any())d.Children.Add(Para("仅检查已启用或已部署的文件。版本差异可能来自更新或外部修改。",Muted));
+   foreach(var set in other.GroupBy(f=>new{f.Id,f.Option,f.Reason})){
     var f=set.First();var card=GridOf(0,-1);
     At(card,0,Gap(T(FindingTitle(f)+(set.Count()>1?"  ·  "+set.Count()+" 项":""),14,Light,true),0,0,12));
     At(card,1,T(f.Reason,13,Gold));

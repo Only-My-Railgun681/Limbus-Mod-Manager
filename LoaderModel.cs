@@ -155,15 +155,15 @@ public partial class Manager {
         var rodMod=items.FirstOrDefault(x=>x.Folder=="LvbRodion");
         var gstMod=items.FirstOrDefault(x=>x.Folder=="LvbGuest");
         bool bepPresent=scan.Bep&&scan.Doorstop;
-        bool bepActive=bepPresent&&scan.BepLoaded;
+        bool bepActive=bepPresent&&scan.BepLoaded&&!scan.IgnoreBepLog;
         bool bepParked=scan.ParkedMode!=""&&scan.ParkedBep;
         var bep=new LoaderImpact{
             Key="bepinex",Name=String.IsNullOrEmpty(scan.BepVer)?"BepInEx":"BepInEx "+scan.BepVer,Role="主宿主",
-            State=bepParked?"installed":!bepPresent?"missing":bepActive?"active":"installed",
-            StateLabel=bepParked?"已暂停":!bepPresent?"缺少前置":bepActive?"生效中":"已安装，待核对",
-            Summary=bepParked?"已临时停用，点下方按钮即可恢复（自动与原版 LVH 双开）。":bepActive?(bepPlanned.Count>0?"已就绪，已启用的 "+bepPlanned.Count+" 个插件模组会随游戏启动。":"已就绪，当前方案还没有启用的 BepInEx 插件模组。"):bepPresent?"已安装前置，进一次游戏后会自动核对运行记录。":"还没安装 BepInEx 前置，拖入前置 ZIP 或点下方按钮即可安装。",
-            SubMeta=bepParked?"插件目录与配置已保留，随时可恢复":scan.DualProxy?"双开支持：已就绪（Doorstop "+(scan.DoorVer!=""?scan.DoorVer:"4.6.0")+"）":scan.Doorstop?"入口：Doorstop "+(scan.DoorVer!=""?scan.DoorVer:"已安装")+"（不支持与 LVH 同开）":"",
-            DetailText="主加载器，负责启动 BepInEx 插件模组；支持双开的版本会自动同时拉起原版 LVH。\n\n上一局日志："+(String.IsNullOrEmpty(lastLogTime)?"无记录":lastLogTime)+"\n加载记录："+scan.LoaderCount+" 次（仅统计启动日志，不代表全部运行成功）。",
+            State=bepParked?"installed":!bepPresent?"missing":scan.BepIncompatible?"failed":bepActive?"active":"installed",
+            StateLabel=bepParked?"已暂停":!bepPresent?"缺少前置":scan.BepIncompatible?"暂不兼容":scan.BepState=="stale"?"更新后待验证":scan.BepState=="unverified"?"待核对":bepActive?"生效中":"已安装，待核对",
+            Summary=bepParked?"已临时停用，点下方按钮即可恢复入口。":scan.BepNote!=""?(scan.BepIncompatible?"当前游戏版本无法加载 BepInEx 插件。":"暂未确认插件已随当前游戏版本启动。"):bepActive?(bepPlanned.Count>0?"已就绪，已启用的 "+bepPlanned.Count+" 个插件模组会随游戏启动。":"已就绪，当前方案还没有启用的 BepInEx 插件模组。"):bepPresent?"已安装前置，进一次游戏后会自动核对运行记录。":"还没安装 BepInEx 前置，拖入前置 ZIP 或点下方按钮即可安装。",
+            SubMeta=bepParked?"插件目录与配置已保留，随时可恢复":scan.BepNote!=""?"已保留原有插件和配置":scan.DualProxy?(bepActive?"支持双开（Doorstop ":"入口已安装（Doorstop ")+(scan.DoorVer!=""?scan.DoorVer:"4.6.0")+"）":scan.Doorstop?"入口：Doorstop "+(scan.DoorVer!=""?scan.DoorVer:"已安装")+"（不支持与 LVH 同开）":"",
+            DetailText=scan.BepNote!=""?scan.BepNote+"\n\n"+scan.BepEvidence:"主加载器，负责启动 BepInEx 插件模组；支持双开的版本会自动同时拉起原版 LVH。\n\n上一局日志："+(String.IsNullOrEmpty(lastLogTime)?"无记录":lastLogTime)+"\n加载记录："+scan.LoaderCount+" 次（仅统计启动日志，不代表全部运行成功）。",
             FolderPath=String.IsNullOrEmpty(Game)?"":GP("BepInEx"),
             FileCount=scan.Bep?2:0,Bytes=0,LastSession=lastLogTime,
             Ownership=scan.RuntimeBuild!=""?"LMM 安装":bepPresent||bepParked?"游戏里原有":"未安装",IsExternal=scan.RuntimeBuild=="",CanOpenFolder=!String.IsNullOrEmpty(Game),HasLog=true,
@@ -184,11 +184,12 @@ public partial class Manager {
         var origFiles=installed==null?new List<Record>():installed.Files.Where(r=>NativeTarget(r.Target)).ToList();
         string origNote=lvhParked?"已临时停用，点下方按钮即可恢复原版 LVH。":lvhOnly?"当前仅使用原版 LVH 启动（BepInEx 已暂停，随时可在左侧卡片切回双开）。":standalone&&!blocked&&!scan.OriginalFailed?(scan.OriginalLoaded?"独立运行中，拖入兼容 BepInEx 前置即可自动切换双开。":"独立宿主已安装，拖入兼容 BepInEx 前置即可自动切换双开。"):!hasOrig?"拖入含原版 LVH 的模组包或 DLL 并启用后自动部署":blocked?"请先停用旧桥或移开游戏里原有的原生文件":missing?"请核对前置、共享宿主和插件信任状态":
             scan.OriginalNote!=""?scan.OriginalNote:planned.Any()?"部署时自动装入宿主":"启用原生组件后自动部署";
-        string origMeta=lvhParked?"宿主组件与 VisualPlugins 已保留":lvhOnly?"宿主组件：独立入口（可一键切回双开）":standalone?"宿主组件：已安装（独立入口）":scan.AltPresent?"宿主组件：已就绪（自动共存）":scan.HostAvailable?"宿主组件：已就绪（部署时自动装入）":"宿主组件：未安装";
+        bool lvhActive=scan.OriginalLoaded&&!scan.OriginalFailed;
+        string origMeta=lvhParked?"宿主组件与 VisualPlugins 已保留":lvhOnly?"宿主组件：独立入口（可一键切回双开）":standalone?"宿主组件：已安装（独立入口）":scan.AltPresent?"宿主组件：已安装（独立核验）":scan.HostAvailable?"宿主组件：已就绪（部署时自动装入）":"宿主组件：未安装";
         if(hasOrig)list.Add(new LoaderImpact{
             Key="original",Name="原版 LVH",Role=standalone?"独立宿主":"链式宿主",
-            State=lvhParked?"installed":lvhOnly&&!blocked&&!scan.OriginalFailed?"active":!hasOrig?"unused":blocked||scan.OriginalFailed?"failed":missing?"missing":scan.OriginalLoaded?(standalone?"active":"assist"):scan.AltPresent||standalone?"installed":"unused",
-            StateLabel=lvhParked?"已暂停":lvhOnly&&!blocked&&!scan.OriginalFailed?"生效中":!hasOrig?"未使用":blocked?"入口冲突":scan.OriginalFailed?"核验失败":missing?"缺少前置":scan.OriginalLoaded?(standalone?"生效中":"协助中"):standalone?"已安装":scan.AltPresent?"待核对":"未部署",
+            State=lvhParked?"installed":!hasOrig?"unused":blocked||scan.OriginalFailed?"failed":missing?"missing":lvhActive?(standalone||!bepActive?"active":"assist"):scan.AltPresent||standalone?"installed":"unused",
+            StateLabel=lvhParked?"已暂停":!hasOrig?"未使用":blocked?"入口冲突":scan.OriginalFailed?"核验失败":missing?"缺少前置":scan.OriginalPartial?"部分可用":lvhActive?(standalone||!bepActive?"已初始化":"协助中"):standalone?"已安装":scan.AltPresent?"待核对":"未部署",
             Summary=origNote,SubMeta=origMeta,DetailText=origNote+"\n\nDoorstop 4.6.0 → winhttp_alt.dll → VisualPlugins\n模组自带的共享宿主随最后一个插件撤回。单独安装或从原入口接入的宿主保留，由加载器页管理。\n\nLimbusVisualHost.log 只说明加载是否完成，战斗效果请进游戏确认。",
             FolderPath=String.IsNullOrEmpty(Game)?"":GP("VisualPlugins"),FileCount=origFiles.Count,
             Bytes=origFiles.Sum(r=>originals.Where(m=>m.Id==r.Id).SelectMany(m=>m.Parts).Where(t=>t.Target==r.Target).Sum(t=>t.Size)),

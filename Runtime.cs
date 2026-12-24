@@ -187,7 +187,16 @@ public partial class Manager {
         return files.Select(x=>new Part{Target=Fs.Rel(x.Substring(Game.Length+1)),Hash=Fs.Sha(x)}).ToList();
     }
     bool MatchesOutside(RuntimeReceipt r){
-        return Fs.Encode(ExternalVisual())==Fs.Encode(r.External);
+        // External ownership depends on the complete path / digest set, not JSON field order.
+        var disk=ExternalVisual();
+        if(disk.Count!=r.External.Count)return false;
+        var expected=r.External.ToDictionary(f=>f.Target,f=>f.Hash,Fs.Eq);
+        foreach(var f in disk){
+            string hash;
+            if(!expected.TryGetValue(f.Target,out hash)||hash!=f.Hash)return false;
+            expected.Remove(f.Target);
+        }
+        return expected.Count==0;
     }
     void ScanRuntime(Audit a){
         if(!File.Exists(FileAt(RuntimeFile)))return;

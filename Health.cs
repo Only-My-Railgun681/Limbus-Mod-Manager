@@ -33,6 +33,9 @@ public partial class Manager {
     // Only compare paths claimed by an active component or a deployment receipt.
     public List<Finding> Shield(Audit a,ISet<string> drift=null){
         var list=new List<Finding>();if(!a.GameReady)return list;
+        // A runtime compatibility notice never authorizes disabling a mod or releasing a backup.
+        if(a.BepNote!="")list.Add(new Finding{Target="GameAssembly.dll",Name="BepInEx",Component="加载器兼容性",
+            Source="加载器",Reason=a.BepNote,Evidence=a.BepEvidence});
         var receipts=Installed.Files.ToDictionary(r=>r.Target,Fs.Eq);
         var active=Db.Items.Where(m=>Db.Current.On.Contains(m.Id)).ToList();
         var parts=active.ToDictionary(x=>x.Id,x=>Enabled(x,Db.Current).ToArray());

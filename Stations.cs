@@ -73,9 +73,9 @@ partial class Desktop {
   var bad=rules.Where(r=>r.Blocks).ToList();
   var brokenCount=Mods().Count(Broken);
   var kpis=GridOf(0,10,0,10,0,10,0,10,0);
-  At(kpis,0,ClickTile("已就绪",activeCount+" / "+items.Count(z=>z.Key!="none"),scan.RuntimeSlot=="winhttp.dll"?"独立 LVH 入口":scan.Doorstop?"支持双开":"未安装或未就绪",(scan.Doorstop||scan.RuntimeSlot=="winhttp.dll")&&activeCount>0?Blue:Gold,()=>{loaderSub=0;Show(2);},"点击查看全部加载器卡片"));
-  At(kpis,2,ClickTile("BepInEx 插件",logTime=="无记录"?"—":scan.LoaderCount.ToString(),"上一局   "+logTime,Blue,()=>{loaderSub=1;Show(2);},"点击查看插件与原生模块列表"));
-  At(kpis,4,ClickTile("LVH 插件",GuestCount(),scan.AltPresent||scan.RuntimeSlot!=""?(scan.OriginalLoaded?"原版 LVH 已就绪":"原版 LVH 待核对"):(scan.Guest?"Guest 信任回执":"未部署原生模块"),Light,()=>{loaderSub=1;Show(2);},"点击查看原生模块列表"));
+  At(kpis,0,ClickTile("已就绪",activeCount+" / "+items.Count(z=>z.Key!="none"),scan.RuntimeSlot=="winhttp.dll"?"独立 LVH 入口":scan.BepIncompatible?"BepInEx 暂不兼容":scan.DualProxy&&scan.BepLoaded?"支持双开":"按日志核对",(scan.Doorstop||scan.RuntimeSlot=="winhttp.dll")&&activeCount>0?Blue:Gold,()=>{loaderSub=0;Show(2);},"点击查看全部加载器卡片"));
+  At(kpis,2,ClickTile("BepInEx 插件",scan.IgnoreBepLog||logTime=="无记录"?"—":scan.LoaderCount.ToString(),scan.IgnoreBepLog?(scan.BepState=="paused"?"已暂停":"未验证当前版本"):"上一局   "+logTime,scan.IgnoreBepLog?Gold:Blue,()=>{loaderSub=1;Show(2);},"点击查看插件与原生模块列表"));
+  At(kpis,4,ClickTile("LVH 插件",GuestCount(),scan.AltPresent||scan.RuntimeSlot!=""?(scan.OriginalPartial?"原版 LVH 部分可用":scan.OriginalLoaded?"原版 LVH 已就绪":"原版 LVH 待核对"):(scan.Guest?"Guest 信任回执":"未部署原生模块"),Light,()=>{loaderSub=1;Show(2);},"点击查看原生模块列表"));
   At(kpis,6,ClickTile("无法运行",brokenCount.ToString(),"缺少前置或受限",brokenCount>0?Gold:Light,()=>{filter="无法运行";folder=folderFocus="";ClearLoaderFocus();Show(0);},"点击筛选无法运行的模组"));
   At(kpis,8,ClickTile("冲突",bad.Count.ToString(),"当前方案   /   含前置",bad.Any()?Gold:Light,()=>{conflictFilter=bad.Any()?1:0;Show(1);},"点击查看冲突与前置详情"));
   d.Children.Add(kpis);
@@ -104,7 +104,7 @@ partial class Desktop {
      logCol=ms=="running"||ms=="initialized"||ms=="delegated"?Blue:ms=="failed"||ms=="denied"?Bad:ms=="waiting-bridge"||ms=="changed"?Gold:Muted;
     }else{
      bool seen=x.Folder!=""&&scan.Seen.Contains(x.Folder);
-     logLabel=seen?"命中加载记录":"未见加载记录";
+     logLabel=seen?"命中加载记录":x.Kind=="BepInEx"&&scan.BepIncompatible?"暂不兼容":"未见加载记录";
      logCol=seen?Blue:Muted;
     }
     At(row,1,Gap(T(logLabel,12,logCol,logCol!=Muted),14,0,14));
@@ -126,7 +126,8 @@ partial class Desktop {
   }
   Section(d,"已安装的加载器",10);
   bool hasLegacy=scan.LegacyBridge||scan.Shared||scan.Rodion||scan.Guest;
-  d.Children.Add(Gap(Para(hasLegacy?"原版 LVH 可与 BepInEx 一起运行。检测到旧桥残留，使用原版 LVH 前请先停用旧桥。":"BepInEx 与原版 LVH 可以一起运行，装好后直接启动游戏即可。",Muted,12),0,0,0,10));
+  if(scan.BepNote!="")d.Children.Add(Gap(Para(scan.BepNote,Gold,14),0,0,0,10));
+  if(hasLegacy||scan.BepNote=="")d.Children.Add(Gap(Para(hasLegacy?"检测到旧桥残留，使用原版 LVH 前请先停用旧桥。":"加载器分别核验。切换入口会保留原有插件与配置。",Muted,12),0,0,0,10));
   int cols=compact?2:3;
   int rowsNeeded=(items.Count+cols-1)/cols;
   var cards=new Grid();
@@ -162,7 +163,7 @@ partial class Desktop {
     var sum=Para(item.Summary,isFailed?Bad:isMissing?Gold:isActive||isAssist?Blue:Muted,12);
     sum.Margin=new Thickness(0,0,0,6);mid.Children.Add(sum);
     if(item.PlannedUsers.Count>0){
-     string lead=item.Key=="original"&&item.State=="assist"?"协助 BepInEx 同时启动：":"供以下模组使用：";
+     string lead=item.Key=="original"&&item.State=="assist"&&scan.BepLoaded?"协助 BepInEx 同时启动：":"供以下模组使用：";
      var u=Para(lead+String.Join("、",item.PlannedUsers.Take(4))+(item.PlannedUsers.Count>4?" 等 "+item.PlannedUsers.Count+" 项":""),isAssist?Blue:Muted,12);
      u.Margin=new Thickness(0,0,0,6);mid.Children.Add(u);
     }
@@ -170,7 +171,7 @@ partial class Desktop {
      var meta=Para(item.SubMeta,Gray,12);
      meta.Margin=new Thickness(0,0,0,4);mid.Children.Add(meta);
     }
-    mid.Children.Add(T("上一局  "+(String.IsNullOrEmpty(item.LastSession)?"无记录":item.LastSession),12,Gray,false,Mono));
+    mid.Children.Add(T((item.Key=="bepinex"&&scan.IgnoreBepLog?"历史日志  ":"上一局  ")+(String.IsNullOrEmpty(item.LastSession)?"无记录":item.LastSession),12,Gray,false,Mono));
    }
    Grid.SetRow(mid,1);cardGrid.Children.Add(mid);
    var footRow=new WrapPanel();
@@ -214,13 +215,14 @@ partial class Desktop {
    Grid.SetRow(card,(i/cols)*2);Grid.SetColumn(card,(i%cols)*2);cards.Children.Add(card);
   }
   d.Children.Add(cards);
-  d.Children.Add(Gap(Para("状态根据最近一次进游戏的日志判断；刚装好还没进过游戏时会显示待核对。",Gray,12),0,8,0,0));
+  d.Children.Add(Gap(Para("按当前游戏文件和最近一次启动日志核对。更新前的日志不计入加载结果。",Gray,12),0,8,0,0));
   Section(d,"加载器之间的兼容性",12);
   var rows=new List<string[]>{new[]{"组合","兼容性","协作范围"},
-   new[]{"BepInEx + 原版 LVH","可共用入口","Doorstop 4.6.0 通过 winhttp_alt.dll 加载原版宿主。"}};
+   new[]{"BepInEx + 原版 LVH",scan.BepIncompatible?"暂不能双开":scan.IgnoreBepLog?"待核对":"可共用入口",
+     scan.BepIncompatible?"BepInEx 插件暂不可用，原版 LVH 按自己的日志核对。":"Doorstop 4.6.0 通过 winhttp_alt.dll 加载原版宿主。"}};
   if(hasLegacy)rows.Add(new[]{"原版 LVH + 旧桥 / Guest","互斥","请先停用旧桥，再启用原生组件。"});
   for(int i=0;i<rows.Count;i++){
-   var r=GridOf(compact?240:295,155,0);for(int j=0;j<3;j++)At(r,j,T(rows[i][j],13,i==0?Muted:j==1?(rows[i][1]=="互斥"?Gold:Blue):Light,j==0||i==0));
+   var r=GridOf(compact?240:295,155,0);for(int j=0;j<3;j++)At(r,j,T(rows[i][j],13,i==0?Muted:j==1?(rows[i][1]=="可共用入口"?Blue:Gold):Light,j==0||i==0));
    d.Children.Add(Box(r,i==0?Ground:i%2==1?Surface:Dark,14,8));
   }
   Section(d,"冲突",12);var issue=GridOf(0,-1);
@@ -324,7 +326,7 @@ partial class Desktop {
  static int Level(string s){
   if(s.StartsWith("CONFLICT: FORM hook GetAttributeTypeFrameColor")||s.StartsWith("FORM STOP: hook transaction rejected; existing frame hooks retained"))return 1;
   if(Regex.IsMatch(s,@"(?i)DOTWEEN\s*►.*(?:SAFE MODE|Tween startup failed|Target or field is missing/null)"))return 2;
-  if(Regex.IsMatch(s,@"(?i)^(?:CONFLICT|(?:[\w -]+ )?(?:STOP|ERROR|FAILED))\b|managed_errors=[1-9]|\[(Error|Fatal)|Exception\b|Crash!!!|\bREJECT\b|denied|SAFE MODE"))return 0;
+  if(Manager.HasException(s)||Regex.IsMatch(s,@"(?i)^(?:CONFLICT|(?:[\w -]+ )?(?:STOP|ERROR|FAILED))\b|managed_errors=[1-9]|\[(Error|Fatal)|Crash!!!|\bREJECT\b|denied|SAFE MODE"))return 0;
   if(Regex.IsMatch(s,@"(?i)\[Warn|\bwarning\b|\bwarn\b"))return 1;
   return 2;
  }
@@ -341,15 +343,15 @@ partial class Desktop {
  }
  void Diagnostics(StackPanel d,bool settings){
   if(!settings){
-   d.Children.Add(Trio(Tile("启动错误",scan.Errors.ToString(),"LogOutput.log",scan.Errors==0?Blue:Bad),Tile("启动警告",scan.Warnings.ToString(),"LogOutput.log",scan.Warnings==0?Blue:Gold),Tile("异常记录",scan.Exceptions.ToString(),"近期日志",scan.Exceptions==0?Blue:Bad)));
+   d.Children.Add(Trio(Tile("启动错误",scan.BepNote!=""&&scan.Errors==0?"—":scan.Errors.ToString(),scan.BepNote!=""?"未验证启动":"LogOutput.log",scan.Errors>0?Bad:scan.BepNote!=""?Gold:Blue),Tile("启动警告",scan.BepNote!=""&&scan.Warnings==0?"—":scan.Warnings.ToString(),"近期日志",scan.BepNote!=""||scan.Warnings>0?Gold:Blue),Tile("异常记录",scan.Exceptions.ToString(),"近期日志",scan.Exceptions==0?Blue:Bad)));
    HealthCards(d);
-   foreach(var v in scan.Issues.Concat(scan.Alerts))d.Children.Add(Para(v,Gold));
+   foreach(var v in scan.Issues.Concat(scan.Alerts).Where(v=>v!=scan.BepNote))d.Children.Add(Para(v,Gold));
   }else{
    var r=GridOf(0,-1);At(r,0,T("诊断与支持",17,Light,true));At(r,1,SmallAction("导出求助包（隐藏隐私）",Diag));d.Children.Add(r);
   }
   LogViewer(d,settings,false);
   if(settings){
-   d.Children.Add(Gap(Line(),0,16,0,13));var brand=GridOf(0,-1);At(brand,0,T("关于   /   Limbus Mod Manager",16,Light,true));At(brand,1,T("v0.3.0  C-Edition",14,Blue,true,Mono));d.Children.Add(brand);
+   d.Children.Add(Gap(Line(),0,16,0,13));var brand=GridOf(0,-1);At(brand,0,T("关于   /   Limbus Mod Manager",16,Light,true));At(brand,1,T("v0.3.1  C-Edition",14,Blue,true,Mono));d.Children.Add(brand);
    var credit=GridOf(0,-1);
    At(credit,0,T("联合创作｜"+Credit,14,Light));
    At(credit,1,SmallAction("使用许可",LicenseInfo));
@@ -370,7 +372,7 @@ partial class Desktop {
   var levels=H();At(levelRow,0,levels);At(levelRow,1,H(copy,Gap(open,8)));
   Add(box.ContextMenu,"复制所选",()=>box.Copy());Add(box.ContextMenu,"复制显示的内容",()=>Guard(()=>{if(text!="")Clipboard.SetText(text);}));
   var tally=T("",12,Muted,false,Mono);
-  var data=scan.Logs.SelectMany((s,i)=>Regex.Replace(s,@"</?(?:b|i|u|size|color)(?:=[^<>\r\n]{1,48})?>","",RegexOptions.IgnoreCase).Split('\n').Where(l=>!String.IsNullOrWhiteSpace(l)).Select(l=>new{log=i,line=l,level=Level(l)})).Where(l=>!loaderOnly||l.log!=2).ToArray();
+  var data=scan.Logs.SelectMany((s,i)=>Regex.Replace(s,@"</?(?:b|i|u|size|color)(?:=[^<>\r\n]{1,48})?>","",RegexOptions.IgnoreCase).Split('\n').Where(l=>!String.IsNullOrWhiteSpace(l)).Select(l=>new{log=i,line=l,level=i==3?Manager.NativeLogLevel(scan,l,Level(l)):Level(l)})).Where(l=>!loaderOnly||l.log!=2).ToArray();
   Action render=null;render=()=>{
    var terms=Terms(logQuery);var scoped=data.Where(l=>(logSource<0||l.log==logSource)&&terms.All(w=>l.line.IndexOf(w,StringComparison.OrdinalIgnoreCase)>=0)).ToList();
    levels.Children.Clear();

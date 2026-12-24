@@ -237,7 +237,7 @@ public partial class Manager {
         return text;
     }
     static string SafeTail(string s,bool joint){
-        var lines=s.Split('\n').Select(l=>l.TrimEnd('\r')).Where(l=>l.Length>0 && Regex.IsMatch(l,@"(?i)\[Error|\[Warn|Exception|Crash!!!|LVB|LVH|BepInEx|FMOD|READY|REJECT|denied|delegated|SAFE MODE|Guest|verified-main-thread"));
+        var lines=s.Split('\n').Select(l=>l.TrimEnd('\r')).Where(l=>l.Length>0 && (HasException(l)||Regex.IsMatch(l,@"(?i)\[Error|\[Fatal|\[Warn|Crash!!!|LVB|LVH|BepInEx|FMOD|READY|REJECT|denied|delegated|SAFE MODE|Guest|verified-main-thread")));
         if(joint)lines=lines.Where(l=>!l.Contains(" | ")||l.Contains("verified-main-thread")||l.Contains("Guest ready")||l.Contains("delegated"));
         return String.Join("\n",lines.Reverse().Take(75).Reverse().Select(l=>Redact(l.Substring(0,Math.Min(420,l.Length)))));
     }
@@ -252,28 +252,39 @@ public partial class Manager {
         return new[]{ReadLog(GP("BepInEx/LogOutput.log")),joint,ReadLog(Player(),true)};
     }
     void ReadLogs(Audit a){
+        CheckLoader(a);
         var logs=LogSet();
+        if(a.BepLogStale||a.BepState=="paused")logs[0]="";
+        if(a.IgnoreBepLog||Stamp(GP("LvbGuest/joint_boot.log"))<a.GameStamp)logs[1]="";
         logs[0]=Session(logs[0],0);logs[2]=Session(logs[2],2);
         logs[2]=String.Join("\n",logs[2].Split('\n').Where(l=>!BenignTween(l)));
         var symbols=TraceSymbols();
-        AttributeErrors(a,symbols,0,logs[0],GP("BepInEx/LogOutput.log"));
+        // A fresh failure is useful even when a successful startup cannot be verified.
+        if(logs[0]!="")AttributeErrors(a,symbols,0,logs[0],GP("BepInEx/LogOutput.log"));
         AttributeErrors(a,symbols,2,logs[2],Player());
-        AttributeErrors(a,symbols,3,ReadLog(GP(HostLog)),GP(HostLog));
         a.Errors=Regex.Matches(logs[0],@"\[Error\s*:").Count;
         a.Warnings=Regex.Matches(logs[0],@"\[Warning\s*:").Count;
         string playerFiltered=String.Join("\n",logs[2].Split('\n').Where(l=>!Has(l,"DOTWEEN")&&!Has(l,"DG.Tweening")));
-        a.Exceptions=Regex.Matches(logs[0],@"\b\w+Exception\b").Count+Regex.Matches(logs[1],@"\b\w+Exception\b").Count+Regex.Matches(playerFiltered,@"\b\w+Exception\b").Count;
+        a.Exceptions=new[]{logs[0],logs[1],playerFiltered}.Sum(text=>text.Split('\n').Count(HasException));
+        string diagnostic="";
+        if(a.IgnoreBepLog){
+            diagnostic=String.Join("\n",logs[0].Split('\n').Where(l=>HasException(l)||Regex.IsMatch(l,@"(?i)\[(?:Error|Fatal|Warn)|Crash!!!")));
+            logs[0]="";
+        }
         foreach(var mod in a.External.Concat(Db.Items).Where(x=>x.Folder!="")){
             string key=mod.Folder=="CertainSinclair"?"Certain Sinclair":mod.Folder=="Bari10414"?"Bari":mod.Folder=="PurpleTear10415"?"PurpleTear":mod.Folder;
             if(logs[0].Split('\n').Any(l=>Has(l,"Loading [")&&Has(l,key)))a.Seen.Add(mod.Folder);
         }
         a.LoaderCount=Regex.Matches(logs[0],@"Loading \[").Count;
-        a.BepLoaded=logs[0].IndexOf("Chainloader startup complete",StringComparison.OrdinalIgnoreCase)>=0;
+        a.BepLoaded=a.BepState=="pending"&&Regex.IsMatch(logs[0],@"(?im)^[ \t]*(?:\[Message\s*:\s*BepInEx\][ \t]*)?Chainloader startup complete[ \t]*\r?$");
+        if(a.BepLoaded)a.BepState="ready";
         a.SharedLoaded=logs[0].IndexOf("LVH typed routes",StringComparison.OrdinalIgnoreCase)>=0;
         a.RodionLoaded=logs[0].IndexOf("RODION RING READY",StringComparison.OrdinalIgnoreCase)>=0;
         ParseJointSession(logs[1],a,a.External.Concat(Db.Items).Where(x=>x.IsGuest));
         for(int i=0;i<3;i++)a.Logs.Add(SafeTail(logs[i],i==1));
+        if(a.IgnoreBepLog)a.Logs[0]=(a.BepNote==""?"":a.BepNote+"\n"+a.BepEvidence+"\n")+SafeTail(diagnostic,false);
         ReadOriginal(a);
+        if(Stamp(GP(HostLog))>=a.GameStamp)AttributeErrors(a,symbols,3,ReadLog(GP(HostLog)),GP(HostLog));
         if(a.AltPresent&&Has(logs[2],"Type is StageController."))a.Alerts.Add("Player.log 含 StageController 类型警告，请检查插件日志");
         if(a.Errors+a.Exceptions>0&&a.Failures.Count==0)a.Alerts.Add("日志有异常，尚无足够证据定位到具体模组");
     }
@@ -282,7 +293,7 @@ public partial class Manager {
         Directory.CreateDirectory(Path.GetDirectoryName(d));
         using(var z=ZipFile.Open(d,ZipArchiveMode.Create)){
             var preview=Preview(a,false);
-            var info=new {conflicts=preview.Conflicts.Select(Redact).ToArray(),a.Doorstop,a.Bep,a.Guest,a.Shared,a.Rodion,a.OriginalLoaded,a.OriginalFailed,OriginalNote=Redact(a.OriginalNote),NativeStates=a.NativeStates.GroupBy(x=>Redact(x.Key)).ToDictionary(g=>g.Key,g=>Redact(g.First().Value)),a.Pending,a.LoaderCount,a.Errors,a.Warnings,a.Exceptions,a.CacheEntries,a.UnknownCache,
+            var info=new {conflicts=preview.Conflicts.Select(Redact).ToArray(),a.Doorstop,a.Bep,a.BepLoaded,a.BepState,a.BepLogStale,a.BepNote,a.BepEvidence,a.Guest,a.Shared,a.Rodion,a.OriginalLoaded,a.OriginalPartial,a.OriginalFailed,OriginalNote=Redact(a.OriginalNote),NativeStates=a.NativeStates.GroupBy(x=>Redact(x.Key)).ToDictionary(g=>g.Key,g=>Redact(g.First().Value)),a.Pending,a.LoaderCount,a.Errors,a.Warnings,a.Exceptions,a.CacheEntries,a.UnknownCache,
                 issues=a.Issues.Select(Redact).ToArray(),mods=a.External.Concat(Db.Items).Select(m=>new{Owner=Redact(m.Owner),Kind=Redact(m.Kind),m.Count,m.Active,name=Redact(m.Name),version=Redact(m.Version)}).ToArray()};
             var findings=Shield(a).Concat(a.Failures).Select(f=>new{source=Redact(f.Source),mod=Redact(f.Name),component=Redact(f.Component),reason=Redact(f.Reason),evidence=Redact(f.Evidence)}).ToArray();
             using(var wr=new StreamWriter(z.CreateEntry("findings.json").Open(),Fs.Utf))wr.Write(Fs.Encode(findings));

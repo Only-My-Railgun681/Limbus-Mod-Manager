@@ -6,7 +6,11 @@ using System.Text.RegularExpressions;
 
 namespace Lmm {
 public partial class Manager {
-    static readonly Regex CrashLine=new Regex(@"(?i)\[(?:error|fatal)\s*[:\]]|(?<![\w])(?:\w+Exception|Exception(?=\s*[:(])|Crash!!!|fatal error|access violation|unhandled exception|crashed)\b|Crash!!!|^(?:Error|Fatal|Crash)\s*:|\b(?:could not|failed to) load (?:assembly|plugin|file|library|module)\b");
+    // Unity prints LogException(Exception) and scheduler frames below one actual exception.
+    const string ExceptionStart=@"(?<!\w)(?:\w+Exception\b(?![ \t]*\()|Exception(?=[ \t]*:))";
+    static readonly Regex ExceptionHeader=new Regex(ExceptionStart);
+    public static bool HasException(string line){return ExceptionHeader.IsMatch(line);}
+    static readonly Regex CrashLine=new Regex(@"(?i)\[(?:error|fatal)\s*[:\]]|"+ExceptionStart+@"|\b(?:fatal error|access violation|unhandled exception|crashed)\b|Crash!!!|^(?:Error|Fatal|Crash)\s*:|\b(?:could not|failed to) load (?:assembly|plugin|file|library|module)\b");
     static readonly Regex HostFailure=new Regex(@"(?i)\b(?:ERROR|FATAL|FAILED|DENIED|REJECT|FAIL)\b|managed_errors=[1-9]|\bPLUGIN\s+STOP\b");
     static bool BenignTween(string line){return Has(line,"DOTWEEN")||Has(line,"DG.Tweening");}
     static bool ContainsToken(string text,string token,bool dot){
@@ -76,6 +80,7 @@ public partial class Manager {
         var keys=new HashSet<string>();
         for(int i=lines.Length-1;i>=0&&keys.Count<16;i--){
             var line=lines[i].Trim();
+            if(source==3&&a.OriginalPartial&&Regex.Replace(line,@"^\d\d:\d\d:\d\d\.\d{3}\s+","")==OptionalBuffLookup)continue;
             if(line.Length==0||line.Length>4096||BenignTween(line)||Has(line,"MH_ERROR_ALREADY_CREATED"))continue;
             if(!CrashLine.IsMatch(line)&&!(source==3&&HostFailure.IsMatch(line)))continue;
             if(source==3&&Regex.IsMatch(line,@"(?i)\b(?:errors?|failed)=0\b")&&!CrashLine.IsMatch(line))continue;

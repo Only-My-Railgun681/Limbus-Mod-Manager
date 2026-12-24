@@ -120,10 +120,15 @@ public class Audit {
     public string RuntimeBuild="",RuntimeSlot="",BepVer="",DoorVer="",ParkedMode="";
     public bool RuntimeMigrated,ParkedBep,ParkedLvh;
     public List<Part> OriginalFiles=new List<Part>();
-    public bool HostAvailable,DualProxy,LegacyBridge,AltPresent,ExternalNative,OriginalLoaded,OriginalFailed;
+    public bool HostAvailable,DualProxy,LegacyBridge,AltPresent,ExternalNative,OriginalLoaded,OriginalFailed,OriginalPartial;
     public string OriginalNote="",OriginalTime="";
     public Dictionary<string,string> NativeStates=new Dictionary<string,string>(Fs.Eq);
     public bool GuestSafeMode,BepLoaded,SharedLoaded,RodionLoaded,GuestLoaded,JointIncomplete;
+    internal DateTime GameStamp;
+    public bool BepLogStale;
+    public string BepState="absent",BepNote="",BepEvidence="",BepLogTime="";
+    public bool BepIncompatible {get{return BepState=="incompatible";}}
+    public bool IgnoreBepLog {get{return BepLogStale||BepState!="pending"&&BepState!="ready";}}
     public int CacheEntries,UnknownCache,Errors,Warnings,Exceptions,LoaderCount;
     public List<string> Logs=new List<string>(),Seen=new List<string>();
     public Dictionary<string,string> ModuleStates=new Dictionary<string,string>(Fs.Eq);

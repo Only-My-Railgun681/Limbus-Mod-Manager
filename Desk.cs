@@ -163,11 +163,11 @@ partial class Desktop {
    rowBtn.MouseLeave+=delegate{nameTb.Foreground=B(Fs.Eq.Equals(loaderFocus,cur.Key)?Blue:isActive?Light:Muted);};
    host.Children.Add(Gap(rowBtn,0,8));
   }
-  var sumText=Para("上一局  "+logTime+"：BepInEx "+(logTime=="无记录"?"—":scan.LoaderCount.ToString())+" 次加载 · LVH "+GuestCount()+" 个插件",Muted,12);
+  var sumText=scan.BepNote!=""?Para(scan.BepIncompatible?"BepInEx 暂不兼容 · 查看详情":"BepInEx 待验证 · 查看详情",Gold,12):Para("上一局  "+logTime+"：BepInEx "+(logTime=="无记录"?"—":scan.LoaderCount.ToString())+" 次加载 · LVH "+GuestCount()+" 个插件",Muted,12);
   sumText.Margin=new Thickness(0);
   var sumBtn=ButtonOf(sumText,()=>{loaderSub=0;Show(2);});
   sumBtn.Style=(Style)win.FindResource("PlainBtn");sumBtn.Padding=Pad(0,0);sumBtn.HorizontalContentAlignment=HorizontalAlignment.Left;
-  if(logTime!="无记录")host.Children.Add(Gap(sumBtn,0,10));
+  if(scan.BepNote!=""||logTime!="无记录"&&!scan.IgnoreBepLog)host.Children.Add(Gap(sumBtn,0,10));
   nav.Children.Add(Box(host,Dark,compact?8:12,12,Edge));
   UpdateCounts();
  }

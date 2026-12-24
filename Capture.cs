@@ -51,7 +51,7 @@ partial class Desktop {
   Fs.Need(rules.Any(r=>r.Blocks&&r.Reason.Contains("SkillFormSwitch")),"组件开关未触发版本冲突");
   Hit(rows,"component:lvh-form");
   loaderSub=0;Show(2);Shot("build/OriginalLoaders");
-  Fs.Need(loaderImpacts.Any(i=>i.Key=="original"&&i.State=="assist"&&i.PlannedUsers.Count==3),"原版宿主回执未显示");
+  Fs.Need(loaderImpacts.Any(i=>i.Key=="original"&&scan.OriginalLoaded&&(i.State=="assist"||i.State=="active")&&i.PlannedUsers.Count==3),"原版宿主回执未显示");
   loaderSub=2;logSource=3;Show(2);Shot("build/OriginalLog");
   SizeTo(1080,700);Shot("build/OriginalLogNarrow");
   Fs.Need(Descend(page).OfType<RichTextBox>().Any(b=>new System.Windows.Documents.TextRange(b.Document.ContentStart,b.Document.ContentEnd).Text.Contains("PLUGIN READY pinky_s3")),"缺少原版日志筛选结果");
@@ -122,6 +122,10 @@ partial class Desktop {
   SizeTo(1080,700);Shot("build/QuickNarrow");
  }
  void RunCapture(){
+  if(Environment.GetCommandLineArgs().Contains("--loader-check")){
+   SizeTo(1360,860);loaderSub=0;Show(2);Shot("build/LoaderCheck");
+   Show(4);Shot("build/LoaderHealth");return;
+  }
   if(Environment.GetCommandLineArgs().Contains("--split-check")){
    SizeTo(1360,860);var mod=Mods().Single(x=>!String.IsNullOrEmpty(x.SoundOrigin));
    SelectRow(mod,ModifierKeys.None);Hit(rows,"expand:"+mod.Id);

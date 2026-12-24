@@ -1,16 +1,26 @@
 # LMM · Limbus Mod Manager
 
-## [下载 LimbusModManager.exe](https://github.com/Only-My-Railgun681/Limbus-Mod-Manager/releases/download/v0.3.0/LimbusModManager.exe)
+## [下载 LimbusModManager.exe · v0.3.1](https://github.com/Only-My-Railgun681/Limbus-Mod-Manager/releases/download/v0.3.1/LimbusModManager.exe)
 
 **Windows 10/11 64 位，下载这一个文件，双击即可。** 系统一般已自带运行环境。只有旧系统提示缺失时，才需要安装 [.NET Framework 4.8 运行时](https://dotnet.microsoft.com/download/dotnet-framework/net48)。
 
-LMM 是《边狱公司》的模组管理器。可以管理本地模组、查看冲突和备份，还可以让兼容的 BepInEx 与原版 LVH 模组一起运行。
+LMM 是《边狱公司》的模组管理器。可以管理本地模组、查看冲突和备份，分别核对 BepInEx 和原版 LVH 的加载情况。
 
-[版本说明与 SHA-256](https://github.com/Only-My-Railgun681/Limbus-Mod-Manager/releases/latest) · [反馈问题](https://github.com/Only-My-Railgun681/Limbus-Mod-Manager/issues)
+[版本说明](https://github.com/Only-My-Railgun681/Limbus-Mod-Manager/releases/tag/v0.3.1) · [SHA-256 校验文件](https://github.com/Only-My-Railgun681/Limbus-Mod-Manager/releases/download/v0.3.1/LimbusModManager.exe.sha256) · [反馈问题](https://github.com/Only-My-Railgun681/Limbus-Mod-Manager/issues)
+
+SHA-256 `ea7a0cba64e8f55d66a7c5200d95e478db932a3ec5b7d74b69266067a1cce5ec`
+
+> **12 月 24 日游戏更新提示**　Steam Build 27565855 上，实测 BepInEx 793 未能正常启动。v0.3.1 修正了管理器对旧日志的误判，无法修复加载器本身。若看到「暂不兼容」，请勿反复重装或删除缓存。可先用独立皮肤，或按「加载器」页的实际记录核对原版 LVH。
 
 > **仅限非商业用途，源码可见。** 可以免费使用、学习、研究、修改及免费分享。严禁任何形式的商用、倒卖、付费搬运或二次打包收费。修改或转载须保留版权声明、[完整许可](LICENSE)与联合署名 **Only.My.Railgun × Antigravity × Codex**。
 >
 > **Source available for noncommercial use only.** Free use, study, research, modification and free sharing are permitted. Commercial use, resale, paid redistribution and paid repackaging are prohibited. Keep the copyright notice, [license](LICENSE) and joint credit **Only.My.Railgun × Antigravity × Codex** in modified and redistributed copies.
+
+## 也推荐试试 [浮士德启动器（FaustLauncher）](https://github.com/f0lkskill/FaustLauncher)
+
+**FolkSkill** 制作的社区启动器，集成了汉化自动更新、界面美化和扩展管理。想省心维护汉化或调整游戏界面，推荐去作者的[项目主页](https://github.com/f0lkskill/FaustLauncher)看看。感谢 FolkSkill 为边狱巴士玩家做的工具！
+
+两个项目独立维护。LMM 不附带浮士德启动器或 WarpHook。请避免用两个工具同时修改同一份文件。
 
 ## 可以做什么
 
@@ -28,6 +38,10 @@ LMM 是《边狱公司》的模组管理器。可以管理本地模组、查看�
 6. 部署完成后点「启动游戏」。在「加载器」查看加载记录，在「诊断」排查更新影响和报错。
 
 ## 两个加载器怎么选
+
+先看「加载器」页。**更新后待验证**表示旧日志已经过期，正常启动一次游戏后再核对。**暂不兼容**表示当前加载器所需的标准入口缺失，请等待兼容版本。原版 LVH 有单独的启动记录，显示「部分可用」时请查看具体提示。
+
+如果只想保留皮肤，可在「部署」展开模组，保留总开关并关闭插件组件，再通过「更多操作 → 查看改动清单」确认。某个辛克莱 11018 和白月骑士·巴里 10414 的缓存外观可独立部署。紫泪 10415 v0.3.4 没有独立缓存皮肤。文件部署成功不代表战斗演出已经生效。
 
 - 只用 BepInEx 插件时，无需另装 LVH。可以拖入兼容的 BepInEx 6 IL2CPP Windows x64 前置整包。
 - 完整 LVH 包常自带宿主。单个插件缺宿主时，才需另外提供可信的原版宿主。不要重复运行模组包自带的安装器。
