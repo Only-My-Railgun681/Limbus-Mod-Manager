@@ -25,8 +25,8 @@ partial class Desktop {
   else{if(open)expandedOptions.Add(key);else expandedOptions.Remove(key);}
  }
  string Collision(Mod x,Option o){
-  var targets=x.Parts.Where(p=>o.Targets.Any(t=>t.EndsWith("/")?p.Target.StartsWith(t, StringComparison.OrdinalIgnoreCase):Fs.Eq.Equals(t,p.Target))).ToList();
-  if(o.Group=="FMOD 语音"||o.Group=="零协会汉化"){
+  var targets=x.Parts.Where(p=>(String.IsNullOrEmpty(p.Variant)||p.Variant==o.Id)&&o.Targets.Any(t=>t.EndsWith("/")?p.Target.StartsWith(t, StringComparison.OrdinalIgnoreCase):Fs.Eq.Equals(t,p.Target))).ToList();
+  if(o.Group=="FMOD 语音"||o.Group.StartsWith("语音版本 · ")||o.Group=="零协会汉化"){
    if(!x.Active||!Manager.On(m.Db.Current,x,o.Id))return "";
    var relevant=rules.Where(d=>d.Ids.Contains(x.Id)&&targets.Any(t=>t.Target==d.Slot||t.Target==d.Parent)).ToList();
    var blocked=relevant.FirstOrDefault(d=>d.Blocks);
@@ -34,6 +34,8 @@ partial class Desktop {
    var share=relevant.FirstOrDefault(d=>d.State=="整库共用");
    return share!=null?"共用「"+NameOf(share.Next,"已核对版本")+"」的整套语音":relevant.Any(d=>d.State=="合并")?"按条目合并，详见预检":"";
   }
+  var shared=rules.FirstOrDefault(d=>d.State=="共用"&&d.Ids.Contains(x.Id)&&targets.Any(t=>t.Target==d.Slot));
+  if(shared!=null&&x.Active&&Manager.On(m.Db.Current,x,o.Id))return shared.Reason.StartsWith("共用")?shared.Reason:"共用相同文件";
   var hit=Mods().Where(z=>z.Id!=x.Id&&z.Active).FirstOrDefault(z=>targets.Any(p=>z.Locked&&z.Claims.Any(k=>Fs.Eq.Equals(k,p.Target))||Manager.Enabled(z,m.Db.Current).Any(v=>Fs.Eq.Equals(v.Target,p.Target)&&v.Hash!=p.Hash)));
   if(hit==null)return "";
   return (Manager.On(m.Db.Current,x,o.Id)&&x.Active?"与 ":"启用后与 ")+Name(hit)+" 冲突";
@@ -60,7 +62,8 @@ partial class Desktop {
  FrameworkElement PluginSwitch(Mod x,Option opt){
   bool on=Manager.On(m.Db.Current,x,opt.Id);
   var row=GridOf(32,0,-1);
-  var mark=Box(Glyph(on?"\uE73E":"",Ink,13),on?Gold:Ground,3,3,on?Gold:Muted);
+  var mark=Box(Glyph(on?(opt.Single?"\uE91F":"\uE73E"):"",Ink,13),on?Gold:Ground,3,3,on?Gold:Muted);
+  if(opt.Single)mark.CornerRadius=new CornerRadius(11);
   mark.Width=21;mark.Height=21;mark.HorizontalAlignment=HorizontalAlignment.Left;mark.VerticalAlignment=VerticalAlignment.Center;
   At(row,0,mark);
   var text=new StackPanel();
@@ -144,9 +147,19 @@ partial class Desktop {
    var head=H(rowItems.ToArray());
    content.Children.Add(Gap(head,0,4,0,4));
    if(!open)continue;
-   if(!x.Locked&&(mini||!realArt||group.Key=="原版 LVH"||group.Key=="Unity 皮肤"||group.Key=="FMOD 语音"||
+   if(!x.Locked&&(mini||!realArt||group.Key=="原版 LVH"||group.Key=="Unity 皮肤"||group.Key=="FMOD 语音"||group.Key.StartsWith("语音版本 · ")||
        x.Managed.Any()&&list.All(t=>t.Targets.Any(k=>k.EndsWith(".dll",StringComparison.OrdinalIgnoreCase)))||
        x.IsDirect&&x.Options.Count>=5&&x.Options.Any(o=>o.Group=="零协会汉化"||o.Id=="lvh-lh10512_fx"))){
+    if(single&&group.Key.StartsWith("语音版本 · ")){
+     var pair=list.SelectMany(o=>o.Targets).Distinct(Fs.Eq).ToList();
+     var current=m.Installed.Files.Where(r=>pair.Contains(r.Target,Fs.Eq)).ToList();
+     var shared=m.Db.Items.FirstOrDefault(other=>other.Id!=x.Id&&current.Any(r=>r.Includes(other.Id)));
+     if(shared!=null){
+      var same=list.FirstOrDefault(o=>o.Targets.Count==2&&o.Targets.All(k=>current.Any(r=>r.Target==k&&x.Parts.Any(p=>p.Variant==o.Id&&p.Target==k&&p.Hash==r.Hash))));
+      string tip=same!=null?"选择「"+same.Name+"」可沿用已部署的语音。":"仅所选版本参与合并，请在部署前预览差异。";
+      content.Children.Add(Gap(Para("「"+shared.Name+"」也使用这组语音。"+tip,Blue,12),22,2,5,4));
+     }
+    }
     foreach(var opt in list)content.Children.Add(Gap(PluginSwitch(x,opt),22,2,5,2));
     continue;
    }

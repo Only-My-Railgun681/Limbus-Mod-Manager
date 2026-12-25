@@ -58,7 +58,7 @@ public partial class Manager {
                         a.MergeData[k]=table.Read(g.Key,part.Hash,Blob(part.Hash));
                     }else{
                         if(ReviewedVoice(part.Hash)!=null)continue;
-                        if(!Db.Items.Any(m=>m.Parts.Any(p=>p.Target==part.Target&&p.Hash==part.Hash)&&m.Parts.Any(p=>p.Target==Desktop+VoiceKey(g.Key)+".bank"&&p.Hash==p.Original)))continue;
+                        if(!Db.Items.Any(m=>m.Parts.Any(p=>p.Target==part.Target&&p.Hash==part.Hash&&m.Parts.Any(q=>q.Variant==p.Variant&&q.Target==Desktop+VoiceKey(g.Key)+".bank"&&q.Hash==q.Original))))continue;
                         if(stock==null)stock=BankLayout.Read(SourceBank(part),part.Original);
                         a.MergeData[k]=BankLayout.Read(Blob(part.Hash),part.Hash).Compare(stock);
                     }

@@ -70,7 +70,7 @@ partial class Desktop {
   Action<Mod,bool> play=async (mod,original)=>{
    stop();int token=request;feedback.Text="正在读取录音…";
    try{
-    var bank=new BankReport{Hash=mod.Parts.Single(p=>p.Target==d.Parent).Hash};
+    var bank=new BankReport{Hash=Manager.Enabled(mod,m.Db.Current).Single(p=>p.Target==d.Parent).Hash};
     var clip=await Task.Run(()=>Convert.FromBase64String(Fs.Json().Deserialize<string>(
       ContentWorker("listen",mod,bank," "+d.AudioIndex+(original?" before":" after")))));
     if(token!=request)return;

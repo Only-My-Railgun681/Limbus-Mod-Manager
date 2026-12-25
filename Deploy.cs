@@ -21,12 +21,13 @@ public partial class Manager {
         }
     }
     bool CanLink(string target){
-        if(!Immutable(target))return false;
+        if(target==Entry||!Immutable(target))return false;
         try{
             var root=Path.GetPathRoot(Game);return Fs.Eq.Equals(root,Path.GetPathRoot(LinkRoot))&&new DriveInfo(root).DriveFormat=="NTFS";
         }catch{return false;}
     }
     public string Target(string key){
+        if(key==Entry)return GP(Entry);
         ValidateTarget(key,true);
         return key.StartsWith("cache/")?Fs.At(Cache,key.Substring(6)):GP(key);
     }
@@ -38,6 +39,12 @@ public partial class Manager {
         Fs.Need(Fs.Eq.Equals(rec.Game,Game)&&Fs.Eq.Equals(rec.Cache,Cache),"回执目录不一致");
         var seen=new HashSet<string>(Fs.Eq);
         foreach(var item in rec.Files){
+            if(item.Target==Entry){
+                Fs.Need(seen.Add(Entry)&&!rec.Files.Any(q=>q.Target==Alt)&&item.Original==null&&item.PackageOriginal==null&&
+                    item.Inputs==null&&!item.Link&&Fs.Digest(item.Hash)&&Db.Items.Any(m=>m.Id==item.Id&&m.IsDirect&&
+                    m.Parts.Concat(m.Previous).Any(q=>q.Target==Alt&&q.Hash==item.Hash))&&ValidHost(Blob(item.Hash),item.Hash),"无效的独立宿主回执");
+                continue;
+            }
             ValidateTarget(item.Target,true);
             Fs.Need(seen.Add(item.Target)&&Fs.Digest(item.Hash)&&(item.Original==null||Fs.Digest(item.Original)),"无效或重复的回执");
             if(item.PackageOriginal!=null)Fs.Need(item.Target.StartsWith("cache/")&&Fs.Digest(item.PackageOriginal)&&Fs.Digest(item.Original),"现场备份回执不符");
@@ -49,7 +56,7 @@ public partial class Manager {
             Fs.Need(part!=null,"回执与库不符 "+item.Target);
             if(item.Target.StartsWith("cache/")||item.Target.StartsWith(Desktop)){
                 Fs.Need(ValidAsset(part),"未知的资源回执");
-            }else Fs.Need(item.Original==null&&(!NativeTarget(item.Target)||mod.IsDirect&&(item.Target!=Alt||item.Hash==HostHash||ValidHost(Blob(item.Hash),item.Hash))),"不允许接管外部文件");
+            }else Fs.Need(item.Original==null&&(!NativeTarget(item.Target)||mod.IsDirect&&(item.Target!=Alt||ValidHost(Blob(item.Hash),item.Hash))),"不允许接管外部文件");
         }
     }
     public Plan Preview(bool restore=false){return Compute(Scan(),restore,null);}
@@ -79,6 +86,8 @@ public partial class Manager {
                 foreach(string target in m.Claims)held.Add(target);
             }
             var mods=restore?new List<Mod>():Db.Current.On.Select(id=>Db.Items.Single(x=>x.Id==id)).ToList();
+            var shared=ResolveHost(Db.Items,p.Next.Snapshot,a);
+            if(a.ParkedMode=="none"&&Installed.Files.Any(f=>IsHostSlot(f.Target)))p.Conflicts.Add("请先在加载器页恢复已暂停的入口，再调整托管文件");
             var native=mods.Where(m=>m.IsGuest).OrderBy(m=>m.NativeId,StringComparer.Ordinal).ToList();
             if(mods.Any(m=>m.Kind=="BepInEx"&&NeedsManaged(m,Db.Current)||m.Kind=="语音"||m.IsGuest)&&!(a.Doorstop&&a.Bep))
                 p.Conflicts.Add("加载器 · 需要已启用的 Doorstop 与 BepInEx IL2CPP");
@@ -101,6 +110,7 @@ public partial class Manager {
                 CheckOptions(m,Db.Current);
                 VerifySources(m,Enabled(m,Db.Current));
                 foreach(var part in Enabled(m,Db.Current)){
+                    if(shared.Skip(m,part))continue;
                     string k=part.Target;ValidateTarget(k,m.IsDirect||k.StartsWith(Desktop)||TextTarget(k));
                     bool asset=k.StartsWith("cache/")||k.StartsWith(Desktop);
                     if((TextTarget(k)||k.StartsWith(Desktop))&&p.Decisions.Any(d=>(d.Blocks||d.State=="待选择")&&(d.Slot==k||d.Parent==k)))continue;
@@ -135,13 +145,14 @@ public partial class Manager {
             }
             if(desired.Keys.Concat(a.OriginalFiles.Select(f=>f.Target)).Distinct(Fs.Eq).Count(k=>IsVisual(k)&&k.EndsWith(".plugin")&&k!=Visual+"form.plugin")>16)
                 p.Conflicts.Add("原版 LVH 超过 16 个 ABI-1 插件上限");
-            if(desired.Keys.Any(IsVisual)&&a.RuntimeSlot==""){
-                var owner=HostSource(Db.Items);
+            if(desired.Keys.Any(IsVisual)&&!shared.Fixed){
+                var owner=shared.Host;
                 if(owner!=null){
                     var host=owner.Parts.Single(f=>f.Target==Alt);
                     Fs.Need(Db.Libraries.Contains(Path.GetDirectoryName(owner.Location),Fs.Eq)&&
                         Fs.Actual(Fs.At(owner.Location,host.Source))==host.Hash&&Fs.Actual(Blob(host.Hash))==host.Hash,"共享宿主缺失或已修改，请重新导入原包");
-                    desired[Alt]=new Record{Id=owner.Id,Target=Alt,Hash=host.Hash};
+                    string slot=a.Doorstop?Alt:Entry;
+                    desired[slot]=new Record{Id=owner.Id,Target=slot,Hash=host.Hash};
                 }else p.Conflicts.Add("缺少已信任的原版 LVH 宿主");
             }
             if(native.Count>0){
@@ -160,7 +171,7 @@ public partial class Manager {
                 if(generated!=null)generated[digest]=data;
                 desired[Approv]=new Record{Id="@guest",Target=Approv,Hash=digest,Original=baseHash};
             }
-            foreach(string k in old.Keys.Union(desired.Keys,Fs.Eq).OrderBy(k=>k==Alt?(desired.ContainsKey(Alt)?2:-1):k==Approv?1:0).ThenBy(k=>k,StringComparer.Ordinal)){
+            foreach(string k in old.Keys.Union(desired.Keys,Fs.Eq).OrderBy(k=>IsHostSlot(k)?(desired.ContainsKey(k)?2:-1):k==Approv?1:0).ThenBy(k=>k,StringComparer.Ordinal)){
                 Record was,next;old.TryGetValue(k,out was);desired.TryGetValue(k,out next);
                 if(!restore&&p.Decisions.Any(d=>(d.Blocks||d.State=="待选择")&&(d.Slot==k||d.Parent==k))&&(TextTarget(k)||k.StartsWith(Desktop)))continue;
                 if(was!=null&&k.StartsWith(Plugins)){
@@ -187,7 +198,8 @@ public partial class Manager {
                     bool confirm=part.LocalCache?(was==null||was.Hash!=next.Hash):
                         was==null&&(cur!=expected||unregistered);
                     if(confirm){
-                        Fs.Need(cur!=null&&!held.Contains(k)&&UnityContainer(Target(k)),"无法确认本机缓存备份 · "+k);
+                        Fs.Need(cur!=null,"缓存缺失，请先在游戏中下载此资源 · "+k);
+                        Fs.Need(!held.Contains(k)&&UnityContainer(Target(k)),"无法确认本机缓存备份，请检查文件是否完整 · "+k);
                         var opt=owner.Options.FirstOrDefault(o=>o.Targets.Contains(k,Fs.Eq));
                         p.CacheDifferences.Add(new CacheDifference{Target=k,Component=owner.Name+(opt==null?"":" / "+opt.Name),
                             Expected=next.Original,Actual=cur,Install=next.Hash,Unregistered=unregistered,LocalCache=part.LocalCache,
@@ -372,7 +384,7 @@ public partial class Manager {
                     }
                     Closed();
                     foreach(var rec in j.Next.Files)Fs.Need(Fs.Actual(Target(rec.Target))==rec.Hash,"复核失败 "+rec.Target);
-                    if(j.Changes.Any(s=>NativeTarget(s.Target)))j.Next.NativeSince=DateTime.UtcNow.Ticks;
+                    if(j.Changes.Any(s=>s.Target==Entry||NativeTarget(s.Target)))j.Next.NativeSince=DateTime.UtcNow.Ticks;
                     if(releases!=null)foreach(var pair in releases)
                         Fs.Need(Fs.Actual(Target(pair.Key))==pair.Value,"体检期间文件已变化，停止调整回执");
                     WriteReceipt(j.Next);Fault(-1);File.Delete(pending);

@@ -110,7 +110,7 @@ partial class Desktop {
     var a=m.Scan();
     Fs.Need(a.RuntimeSlot!="winhttp.dll"||!a.LegacyBridge&&!a.ExternalNative&&!a.AltPresent,"独立 LVH 与旧桥或其他入口发生冲突");
     Fs.Need(!a.AltPresent||!a.LegacyBridge&&!a.ExternalNative&&a.DualProxy&&a.Doorstop&&a.Bep,"检测到外部宿主、旧桥或入口不匹配，请先核对原版 LVH 归属。");
-    Fs.Need(!a.Running&&!a.Pending&&a.Issues.Count==0&&m.Installed.Files.All(r=>(a.ParkedMode!=""&&r.Target=="winhttp_alt.dll")||Fs.Actual(m.Target(r.Target))==r.Hash),"启动前状态变化，请重新核验已部署文件。");
+    Fs.Need(!a.Running&&!a.Pending&&a.Issues.Count==0&&m.Installed.Files.All(r=>(a.ParkedMode=="none"&&(r.Target=="winhttp_alt.dll"||r.Target=="winhttp.dll"))||Fs.Actual(m.Target(r.Target))==r.Hash),"启动前状态变化，请重新核验已部署文件。");
     Fs.Need(Fs.Eq.Equals(steamDir,Manager.FindGame()),"Steam 游戏目录已变化，请重新启动。");
    });
    Process.Start(new ProcessStartInfo("steam://rungameid/1973530"){UseShellExecute=true});
@@ -160,6 +160,8 @@ partial class Desktop {
     var result=await Task.Run(()=>{m.SaveDraft(r);return Manager.Analyze(state,r.Profile,list,receipt,ix);});
     if(ticket!=epoch)continue;
     rules=result;
+    health.RemoveAll(f=>f.Source=="原版 LVH");
+    health.AddRange(m.HostHealth(state,r.Profile));
    }
   }catch(Exception ex){saving=false;ClosePopup();Report(ex);Refresh();return;}
   saving=false;Bar();

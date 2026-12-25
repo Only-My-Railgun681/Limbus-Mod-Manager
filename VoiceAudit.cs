@@ -200,14 +200,14 @@ public partial class Manager {
     }
     public List<BankReport> VoiceReports(Mod item){
         var list=new List<BankReport>();
-        foreach(var part in item.Parts.Where(VoiceBank)){
+        foreach(var part in item.Parts.Where(p=>VoiceBank(p)&&(String.IsNullOrEmpty(p.Variant)||On(Db.Current,item,p.Variant)))){
             var report=new BankReport{Target=part.Target,Hash=part.Hash};list.Add(report);
             try{
                 var source=ReadClips(SourceBank(part));
                 report.Clips=DiffIndex(source,ReadClips(CheckedPart(part)),report).Where(t=>t.LengthChange).ToList();
                 report.Summary=Counts(report.Clips);
                 foreach(var other in Db.Items.Where(x=>x.Id!=item.Id&&!x.Blocked)){
-                    var p=other.Parts.FirstOrDefault(q=>q.Target==part.Target);
+                    var p=Enabled(other,Db.Current).FirstOrDefault(q=>q.Target==part.Target);
                     if(p==null)continue;
                     try{
                         var comp=new BankReport{Target=part.Target,Hash=p.Hash};
@@ -223,7 +223,7 @@ public partial class Manager {
     void CompareShared(Mod mod,Part part,string path,List<Clip> source,Dictionary<int,Recording> table,VoiceReader decoder,BankReport report){
         var changed=table.Values.Where(t=>t.LengthChange).ToDictionary(z=>z.OldIndex);
         foreach(var other in Db.Items.Where(x=>x.Id!=mod.Id&&!x.Blocked)){
-            var p=other.Parts.FirstOrDefault(q=>q.Target==part.Target);
+            var p=Enabled(other,Db.Current).FirstOrDefault(q=>q.Target==part.Target);
             if(p==null)continue;
             try{
                 var comp=new BankReport{Target=p.Target,Hash=p.Hash};
@@ -255,7 +255,7 @@ public partial class Manager {
         }
     }
     public BankReport DeepVoice(Mod mod,string hash){
-        var p=mod.Parts.Single(x=>VoiceBank(x)&&x.Hash==hash);
+        var p=mod.Parts.First(x=>VoiceBank(x)&&x.Hash==hash);
         string before=SourceBank(p),after=CheckedPart(p);
         var report=new BankReport{Target=p.Target,Hash=p.Hash};
         var source=ReadClips(before);

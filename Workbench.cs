@@ -96,7 +96,8 @@ partial class Desktop {
    int count=x.Claims.Count(matches);
    return count==0?"接管时核对文件":count+" 个文件  ·  只读";
   }
-  var list=x.Parts.Where(f=>matches(f.Target)).ToArray();
+  if(o.Single&&o.Targets.Count==0)return "不替换";
+  var list=x.Parts.Where(f=>matches(f.Target)&&(String.IsNullOrEmpty(f.Variant)||f.Variant==o.Id)).ToArray();
   return list.Length+" 个文件  ·  "+Fs.Size(list.Sum(f=>f.Size));
  }
  string Placement(Mod x){

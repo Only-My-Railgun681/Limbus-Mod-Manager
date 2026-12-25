@@ -255,6 +255,8 @@ public partial class Manager {
         return o==null||!o.Single||m.Options.First(t=>t.Group==o.Group&&!p.Off.Contains(m.Id+":"+t.Id))==o;
     }
     static void CheckOptions(Mod m,Profile profile){
+        foreach(var g in m.Options.Where(o=>o.Single).GroupBy(o=>o.Group))
+            Fs.Need(g.Count(o=>On(profile,m,o.Id))==1,"请选择一个版本 · "+g.Key);
         CheckPluginLinks(m,profile);
         if(IsLei(m))Fs.Need(!LeiIds.Take(2).Any(id=>On(profile,m,id))||!LeiIds.Skip(2).Any(id=>On(profile,m,id)),"雷横不能同时使用两套命名");
         foreach(var o in m.Options.Where(x=>On(profile,m,x.Id)))
@@ -270,7 +272,7 @@ public partial class Manager {
     }
     public static IEnumerable<Part> Enabled(Mod m,Profile profile){
         bool hasPlugin=NeedsManaged(m,profile);
-        return m.Parts.Where(f=>f.Target!=Alt&&Selected(m,profile,f.Target)&&
+        return m.Parts.Where(f=>f.Target!=Alt&&(String.IsNullOrEmpty(f.Variant)?Selected(m,profile,f.Target):profile!=null&&On(profile,m,f.Variant))&&
             (hasPlugin||!f.Target.StartsWith(Plugins)&&!f.Target.StartsWith(Config)||ForFile(m,f.Target)!=null));
     }
     public void Choose(string target,string id){

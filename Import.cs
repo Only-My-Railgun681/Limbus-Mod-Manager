@@ -110,13 +110,13 @@ public partial class Manager {
         }
         Fs.Need(Fs.Sha(dst)==hash,"仓库内容受损 "+hash.Substring(0,8));return hash;
     }
-    static void Add(Mod m,string target,string path,string expected,string orig,Dictionary<string,string> paths,bool original=false){
-        ValidateTarget(target,original);Fs.Need(!m.Parts.Any(x=>Fs.Eq.Equals(x.Target,target)),"重复目标 "+target);
+    static void Add(Mod m,string target,string path,string expected,string orig,Dictionary<string,string> paths,bool original=false,string variant=""){
+        ValidateTarget(target,original);Fs.Need(!m.Parts.Any(x=>Fs.Eq.Equals(x.Target,target)&&(variant==""||!target.StartsWith(Desktop)||String.IsNullOrEmpty(x.Variant)||x.Variant==variant)),"重复目标 "+target);
         string h=Fs.Sha(path);Fs.Need(expected==null||Fs.Eq.Equals(h,expected),"包内文件哈希不符 "+target);
         if(!original&&target.EndsWith(".dll",StringComparison.OrdinalIgnoreCase)){
             Inspect(m,path,target.StartsWith(GuestBase));
         }
-        m.Parts.Add(new Part{Target=target,Hash=h,Original=orig,Source=path,Size=new FileInfo(Fs.Io(path)).Length});paths[h]=path;
+        m.Parts.Add(new Part{Variant=variant,Target=target,Hash=h,Original=orig,Source=path,Size=new FileInfo(Fs.Io(path)).Length});paths[h]=path;
         if(target.StartsWith("cache/"))m.Claims.Add(target);
     }
     static string Stem(string name){
@@ -127,6 +127,7 @@ public partial class Manager {
     void Parse(Mod m,string folder,Dictionary<string,string> paths){
         var files=Fs.Walk(folder).ToDictionary(p=>Fs.Rel(p.Substring(folder.Length+1)),p=>p,Fs.Eq);
         Fs.Need(files.Count>0&&files.Count<=6000&&files.Values.Sum(p=>new FileInfo(Fs.Io(p)).Length)<=2147483648L,"包为空或过大");
+        foreach(var key in files.Keys.Where(k=>Has("/"+k,"/_internal/source/")).ToArray())files.Remove(key);
         var meta=files.Where(k=>Fs.Eq.Equals(Path.GetFileName(k.Key),"lmm.json")).ToList();
         Fs.Need(meta.Count<=1,"一个包只能包含一份 lmm.json");
         if(meta.Count>0){var entry=meta.Single();files.Remove(entry.Key);m.Digest=Fs.Sha(entry.Value);var info=Meta(entry.Value);if(!String.IsNullOrEmpty(info.Cover)){var image=Fs.Rel(Path.GetDirectoryName(entry.Key)==""?info.Cover:Path.Combine(Path.GetDirectoryName(entry.Key),info.Cover));Fs.Need(Regex.IsMatch(image,@"\.(jpg|png)$",RegexOptions.IgnoreCase)&&files.ContainsKey(image)&&new FileInfo(Fs.Io(files[image])).Length<8388608,"封面须为本地 PNG/JPG");m.Cover=image;files.Remove(image);}}
@@ -299,7 +300,7 @@ public partial class Manager {
                 else if(String.IsNullOrEmpty(m.Sinner))m.Sinner=DetectSinners(m,p=>p.Source);
                 if(m.Parts.Any(p=>p.LocalCache)&&m.Name.StartsWith("独立皮肤 · ")&&!String.IsNullOrEmpty(m.Sinner))m.Name=m.Sinner+" · "+m.Name;
                 m.Count=m.Parts.Count;m.Bytes=m.Parts.GroupBy(x=>x.Generated?x.Target:x.Source,Fs.Eq).Sum(g=>g.First().Size);
-                m.Id=Fs.Hash(Fs.Utf.GetBytes(m.Kind+"|"+m.NativeId+"|"+m.Fingerprint+"|"+String.Join("|",m.Parts.OrderBy(x=>x.Target,StringComparer.Ordinal).Select(x=>(x.LocalCache?"local:":"")+x.Target+":"+x.Hash)))).Substring(0,16);
+                m.Id=Fs.Hash(Fs.Utf.GetBytes(m.Kind+"|"+m.NativeId+"|"+m.Fingerprint+"|"+String.Join("|",m.Parts.OrderBy(x=>x.Target,StringComparer.Ordinal).Select(x=>(x.LocalCache?"local:":"")+(String.IsNullOrEmpty(x.Variant)?"":x.Variant+":")+x.Target+":"+x.Hash)))).Substring(0,16);
                 Recognize(m,folder);
                 DescribeSplit(m,split);
                 if(String.IsNullOrEmpty(m.Cover)&&Directory.Exists(Fs.Io(folder))){

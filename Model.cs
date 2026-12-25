@@ -13,10 +13,12 @@ using Microsoft.Win32;
 namespace Lmm {
 public class Part {
     public string Target, Hash, Original, Source;
+    public string Variant="";
     public bool Paired,Generated,LocalCache;
     public long Size;
 }
 public class Mod {
+    public Manager.NativePack Package;
     public int PluginSchema,RestoredEffects;
     public bool BorrowedMain,VoiceIndexed;
     public string AudioOwner="";
@@ -66,7 +68,7 @@ public class Record {
     public bool Matches(Mod m){
         if(m==null||!Includes(m.Id))return false;
         string hash=Inputs==null?Hash:Inputs[m.Id];
-        return m.Parts.Any(p=>p.Target==Target&&p.Hash==hash);
+        return m.Parts.Any(p=>(p.Target==Target||Target=="winhttp.dll"&&p.Target=="winhttp_alt.dll")&&p.Hash==hash);
     }
 }
 public class Receipt {
@@ -118,6 +120,11 @@ public class Audit {
     public List<string> Issues=new List<string>(),Alerts=new List<string>();
     public bool GameReady,Running,Doorstop,Bep,Guest,Shared,Rodion,Pending;
     public string RuntimeBuild="",RuntimeSlot="",BepVer="",DoorVer="",ParkedMode="";
+    public HashSet<string> FailedModules=new HashSet<string>();
+    public bool ManagedHost,ExternalState;
+    public string HostDigest="",AssemblyHash="",LvhStatus="",LvhNote="",LvhProvider="";
+    public string[] LiveCapabilities;
+    public Manager.ModuleSpec[] ExternalModules=new Manager.ModuleSpec[0];
     public bool RuntimeMigrated,ParkedBep,ParkedLvh;
     public List<Part> OriginalFiles=new List<Part>();
     public bool HostAvailable,DualProxy,LegacyBridge,AltPresent,ExternalNative,OriginalLoaded,OriginalFailed,OriginalPartial;

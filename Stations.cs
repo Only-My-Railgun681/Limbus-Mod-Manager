@@ -52,7 +52,7 @@ partial class Desktop {
     if(dlg.ShowDialog(win)==true)Import(new[]{dlg.FileName});
    });
    if(item.Key=="bepinex"&&scan.RuntimeBuild!="")Add(menu,"卸载托管的 BepInEx…",()=>RemoveRuntime("bep"));
-   if(item.Key=="original"&&scan.RuntimeSlot!=""&&!scan.RuntimeMigrated)Add(menu,"卸载独立 LVH 宿主…",()=>RemoveRuntime("lvh"));
+   if(item.Key=="original"&&scan.RuntimeSlot!=""&&!scan.RuntimeMigrated&&!scan.ManagedHost&&!scan.ExternalState&&scan.ParkedMode=="")Add(menu,"卸载独立 LVH 宿主…",()=>RemoveRuntime("lvh"));
   }
   menu.Items.Add(new Separator());
   var open=Entry("打开文件夹");open.IsEnabled=item.CanOpenFolder&&!String.IsNullOrEmpty(item.FolderPath);
@@ -355,7 +355,7 @@ partial class Desktop {
   }
   LogViewer(d,settings,false);
   if(settings){
-   d.Children.Add(Gap(Line(),0,16,0,13));var brand=GridOf(0,-1);At(brand,0,T("关于   /   Limbus Mod Manager",16,Light,true));At(brand,1,T("v0.3.2  C-Edition",14,Blue,true,Mono));d.Children.Add(brand);
+   d.Children.Add(Gap(Line(),0,16,0,13));var brand=GridOf(0,-1);At(brand,0,T("关于   /   Limbus Mod Manager",16,Light,true));At(brand,1,T("v0.4.0",14,Blue,true,Mono));d.Children.Add(brand);
    var credit=GridOf(0,-1);
    At(credit,0,T("联合创作｜"+Credit,14,Light));
    At(credit,1,SmallAction("使用许可",LicenseInfo));

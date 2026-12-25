@@ -27,14 +27,17 @@ public partial class Manager {
         return target.StartsWith("cache/")||target.StartsWith(Plugins)&&Regex.IsMatch(target,@"\.(png|jpg|ogg|wav|mp3|flac|webp|txt|bundle)$",RegexOptions.IgnoreCase);
     }
     public static IEnumerable<string> Dependencies(Mod m,Profile p=null,Audit audit=null){
-        if(DirectOn(m,p)){if(audit==null||audit.RuntimeSlot!=Entry){yield return "Doorstop";yield return "BepInEx";}yield return "原版 LVH";}
+        if(DirectOn(m,p))yield return "原版 LVH";
         if(m.Kind!="Unity"&&m.Kind!="汉化"&&m.Kind!="FMOD"&&!m.IsDirect&&NeedsManaged(m,p)){yield return "Doorstop";yield return "BepInEx";}
         if(m.IsGuest)yield return "Lvb.Guest";
         foreach(string dep in m.Requires.Concat(PluginPrerequisites(m,p)))yield return dep;
     }
     public static bool Infrastructure(Mod m){return m.Loader;}
+    static bool CanUseHost(Audit a){
+        return a.ParkedMode!="none"&&(a.RuntimeSlot==Entry||(!a.Doorstop&&!a.AltPresent&&a.RuntimeSlot=="")||a.DualProxy&&a.Doorstop&&a.Bep);
+    }
     public static bool Meets(string dep,Audit a,IEnumerable<Mod> all,Profile profile=null){
-        if(dep=="原版 LVH")return a.HostAvailable&&(a.DualProxy||a.RuntimeSlot==Entry)&&!a.LegacyBridge&&!a.ExternalNative;
+        if(dep=="原版 LVH")return a.HostAvailable&&CanUseHost(a)&&!a.LegacyBridge&&!a.ExternalNative;
         var loader=Loaders.FirstOrDefault(x=>Fs.Eq.Equals(x.Name,dep));
         if(loader!=null)return loader.Ready(a);
         return all.Any(x=>ActiveGuids(x,profile).Contains(dep,Fs.Eq)||Fs.Eq.Equals(dep,x.Key)&&!x.Guids.Contains(dep,Fs.Eq));
@@ -122,16 +125,18 @@ public partial class Manager {
         if(a.ExternalNative&&a.AltPresent&&active.Any(x=>x.IsGuest))
             result.Add(new Decision{State="硬冲突",Slot="原版 LVH",Reason="外部宿主与 Guest 不可同时启用",Ids=active.Where(m=>m.IsGuest).Select(m=>m.Id).ToArray()});
         var direct=active.Where(x=>DirectOn(x,profile)).ToList();
+        var shared=ResolveHost(all,profile,a);
         if(direct.Count>0){
+            ResolveModules(shared,result,current);
             Action<string> block=message=>result.Add(new Decision{State="硬冲突",Slot="原版 LVH",Reason=message,Ids=direct.Select(x=>x.Id).ToArray()});
-            if(a.RuntimeSlot!=Entry&&(!a.DualProxy||!a.Doorstop||!a.Bep))block("请拖入含 Doorstop 4.6.0 的 BepInEx 793 前置 ZIP");
-            if(a.RuntimeSlot==""&&HostSource(all)==null)block("缺少原版 LVH 宿主 · 拖入原版 winhttp.dll，或信任任一自带宿主的模组包");
+            if(!CanUseHost(a))block("请在加载器页启用独立 LVH 或兼容的 Doorstop 4.6.0 双开入口");
+            if(!shared.Fixed&&shared.Host==null&&!shared.Missing.Any())block("缺少原版 LVH 宿主 · 拖入原版 winhttp.dll，或信任任一自带宿主的模组包");
             if(a.Shared||a.Rodion||a.Guest||a.LegacyBridge||active.Any(m=>m.IsGuest))
                 block("请先停用旧桥 LvbShared / LvbRodion / LvbGuest 及 Guest 插件，避免重复挂载");
             if(a.ExternalNative)block("外部 winhttp_alt.dll 或 VisualPlugins 文件受保护，请先核对归属");
             foreach(var m in direct.Where(x=>!ApprovedNative(x)))result.Add(new Decision{State="待信任",Slot=m.Name,Reason="原版 LVH · 尚未审核此版本，需先信任后再部署",Ids=new[]{m.Id}});
         }
-        var resources=active.SelectMany(m=>Enabled(m,profile).Select(p=>new{Mod=m,File=p})).ToList();
+        var resources=active.SelectMany(m=>Enabled(m,profile).Where(p=>!shared.Skip(m,p)).Select(p=>new{Mod=m,File=p})).ToList();
         Action<string,string,string,bool> moduleConflict=(source,other,reason,blocking)=>{
             var owner=resources.FirstOrDefault(x=>x.File.Hash==source||x.File.Target==Visual+source+".plugin");
             var rival=resources.FirstOrDefault(x=>x.File.Target==Visual+other+".plugin");

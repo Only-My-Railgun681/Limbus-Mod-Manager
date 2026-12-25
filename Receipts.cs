@@ -41,7 +41,7 @@ partial class Desktop {
   if(files.Any(f=>drifted.Contains(f.Target)))return "文件已变化 · 请核对回执";
   if(rules.Any(d=>d.State=="待信任"&&d.Ids.Contains(x.Id)))return "待信任 · 需先核对原生 DLL";
   if(Pending(x))return x.Active?"待部署":"待部署 · 将停用";
-  if(!x.Active&&files.Any(f=>f.Target=="winhttp_alt.dll"))return "仅提供共享宿主 · 其他组件已停用";
+  if(!x.Active&&files.Any(f=>f.Target=="winhttp_alt.dll"||f.Target=="winhttp.dll"))return "仅提供共享宿主 · 其他组件已停用";
   if(!x.Active)return "未部署 · 已停用";
   if(files.Count==0&&rules.Any(d=>d.Ids.Contains(x.Id)&&(d.State=="整库共用"||d.State=="共用")&&m.Installed.Files.Any(r=>r.Target==d.Slot&&r.Id==d.Next&&!drifted.Contains(d.Slot))))return "已部署 · 共用其他模组的文件";
   if(files.Count==0)return "没有单独写入文件 · 请核对已选组件";

@@ -164,7 +164,7 @@ partial class Desktop {
    card.Children.Add(Gap(Para(x.Kind=="汉化"?"需要对应的零协会汉化表，会自动合并文字、互不覆盖。":"直接读取资源，无需插件加载记录。",Muted,12),0,6));
   }else{
   card.Children.Add(Gap(T(x.IsDirect?"原版 LVH   /   ABI-1":Engine(x)+"   /   "+(x.IsGuest?"LVH ABI-1":Engine(x)=="BepInEx"?"BepInEx IL2CPP":x.Kind),14,Light,true),0,8));
-  card.Children.Add(Gap(Copyable(x.IsDirect?"winhttp_alt.dll → VisualPlugins/":x.IsGuest?x.NativeId:x.Folder!=""?x.Folder:x.Guids.FirstOrDefault()??x.Kind,12,Light,false,true,2),0,5));
+  card.Children.Add(Gap(Copyable(x.IsDirect?(scan.RuntimeSlot=="winhttp.dll"||!scan.Doorstop?"winhttp.dll → VisualPlugins/":"winhttp_alt.dll → VisualPlugins/"):x.IsGuest?x.NativeId:x.Folder!=""?x.Folder:x.Guids.FirstOrDefault()??x.Kind,12,Light,false,true,2),0,5));
   card.Children.Add(Gap(T(x.IsDirect?m.DirectStatus(scan,x):scan.BepNote!=""&&x.Kind=="BepInEx"?(scan.BepIncompatible?"BepInEx 暂不兼容":"未验证当前游戏版本"):"上次日志  "+logTime+"   ·   "+(scan.Seen.Contains(x.Folder)&&x.Folder!=""?"命中加载记录":"未见加载记录"),12,Muted),0,6));
   }
   card.Children.Add(Gap(T(Placement(x)+Delta(x),13,Blue,true),0,6));details.Children.Add(Gap(Box(card,Surface,14,13,Edge),0,low?12:20,0,8));

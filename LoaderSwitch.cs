@@ -6,13 +6,24 @@ using System.Collections.Generic;
 namespace Lmm {
 public class LoaderPark {
     public string Game="",Mode="",DoorHash="",LvhRootHash="",AltHash="",HostHash="";
-    public bool HadAlt;
+    public bool HadAlt,Managed;
 }
 public partial class Manager {
     const string ParkFile="loader-park.json";
     LoaderPark LoadPark(){
         var park=File.Exists(FileAt(ParkFile))?Fs.Load<LoaderPark>(FileAt(ParkFile)):null;
-        if(park!=null)park.Game=GameBinding(park.Game);
+        if(park!=null){
+            park.Game=GameBinding(park.Game);
+            // The package may have been upgraded (or withdrawn) while Doorstop
+            // was parked. Only a verified mod receipt can replace this snapshot.
+            if(park.Managed){
+                var live=Installed.Files.SingleOrDefault(r=>IsHostSlot(r.Target));
+                park.HostHash=live==null?"":live.Hash;
+                park.HadAlt=live!=null&&Fs.Digest(park.DoorHash);
+                park.AltHash=park.HadAlt?live.Hash:"";
+                park.LvhRootHash=park.HadAlt?"":park.HostHash;
+            }
+        }
         return park;
     }
     internal void ScanPark(Audit a){
@@ -22,10 +33,11 @@ public partial class Manager {
             Fs.Need(park!=null&&EqName(park.Game,Game)&&(park.Mode=="lvh"||park.Mode=="none"),"加载器切换记录异常");
             string entry=GP(Entry),alt=GP(Alt),cur=Fs.Actual(entry),other=Fs.Actual(alt);
             if(park.Mode=="lvh"){
-                Fs.Need(Fs.Digest(park.HostHash)&&cur==park.HostHash&&ValidHost(entry,cur)&&other==null,"已切换的独立 LVH 入口被外部修改，请先核对");
+                Fs.Need(other==null&&(park.Managed&&park.HostHash==""&&cur==null||Fs.Digest(park.HostHash)&&cur==park.HostHash&&ValidHost(entry,cur)),"已切换的独立 LVH 入口被外部修改，请先核对");
                 a.ParkedMode="lvh";
                 a.ParkedBep=Fs.Digest(park.DoorHash);
-                a.ParkedLvh=true;
+                a.ParkedLvh=cur!=null;
+                if(cur==null)return;
                 a.RuntimeSlot=Entry;
                 a.HostAvailable=true;
             }else{
@@ -52,6 +64,10 @@ public partial class Manager {
             var park=LoadPark();
             if(park!=null)Fs.Need(EqName(park.Game,Game)&&(park.Mode=="lvh"||park.Mode=="none"),"加载器切换记录异常");
             else Fs.Need(cur==null||isLVH||door,"winhttp.dll 归属未知，保留原件。请先核对现有加载器。");
+            var owned=Installed.Files.SingleOrDefault(r=>IsHostSlot(r.Target));
+            if(owned!=null&&(park==null||park.Mode!="none"))
+                Fs.Need(Fs.Actual(GP(owned.Target))==owned.Hash,"原版 LVH 入口已被修改，请先核对");
+            Mod borrowed=null;
             var steps=new List<Step>();
             var material=new Dictionary<string,string>(Fs.Eq);
             var env=new Dictionary<string,string>(Fs.Eq){{Entry,cur},{Alt,other}};
@@ -75,7 +91,7 @@ public partial class Manager {
                         Fs.Need(ValidHost(alt,other),"winhttp_alt.dll 归属未知，保留原件。请先核对现有加载器。");
                         hostHash=other;
                     }else{
-                        var srcMod=HostSource(Db.Items);
+                        var srcMod=borrowed=ResolveHost(Db.Items,Db.Current,new Audit{AssemblyHash=AssemblyDigest()}).Host;
                         Fs.Need(srcMod!=null,"未找到可用的原版 LVH 宿主，请先拖入原版宿主或含宿主的模组包");
                         var part=srcMod.Parts.First(f=>f.Target==Alt);
                         hostSrc=CheckedPart(part);
@@ -100,9 +116,10 @@ public partial class Manager {
                     info.Message="会暂时移开加载器入口，以便纯净启动游戏。\nBepInEx 插件、配置和 VisualPlugins 都不会删除，随时可在加载器页一键恢复。";
                 }
             }else if(park.Mode=="lvh"){
-                Fs.Need(Fs.Digest(park.HostHash)&&cur==park.HostHash&&ValidHost(entry,cur)&&other==null,"已切换的独立 LVH 入口被外部修改，请先核对");
+                Fs.Need(other==null&&(park.Managed&&park.HostHash==""&&cur==null||Fs.Digest(park.HostHash)&&cur==park.HostHash&&ValidHost(entry,cur)),"已切换的独立 LVH 入口被外部修改，请先核对");
                 if(mode=="lvh"){info.Product="原版 LVH";info.Message="当前已经是仅原版 LVH 模式。";return info;}
                 if(mode=="none"){
+                    Fs.Need(cur!=null,"当前没有启用的入口");
                     needBlob(Entry,cur,entry);
                     steps.Add(new Step{Target=Entry,Before=cur,After=null});
                     afterPark=new LoaderPark{Game=Game,Mode="none",DoorHash=park.DoorHash,LvhRootHash=park.LvhRootHash,AltHash=park.AltHash,HadAlt=park.HadAlt,HostHash=park.HostHash};
@@ -134,7 +151,7 @@ public partial class Manager {
                     string hostHash=Fs.Digest(park.LvhRootHash)?park.LvhRootHash:Fs.Digest(park.HostHash)?park.HostHash:Fs.Digest(park.AltHash)?park.AltHash:"";
                     string hostSrc=null;
                     if(hostHash==""){
-                        var srcMod=HostSource(Db.Items);
+                        var srcMod=borrowed=ResolveHost(Db.Items,Db.Current,new Audit{AssemblyHash=AssemblyDigest()}).Host;
                         Fs.Need(srcMod!=null,"未找到可用的原版 LVH 宿主");
                         var part=srcMod.Parts.First(f=>f.Target==Alt);
                         hostSrc=CheckedPart(part);hostHash=part.Hash;
@@ -146,8 +163,23 @@ public partial class Manager {
                     info.Message=afterPark==null?"恢复独立原版 LVH 入口。":"恢复原版 LVH 启动（BepInEx 仍保持暂停，随时可一键切回双开）。";
                 }
             }
+            if(afterPark!=null)afterPark.Managed=owned!=null||borrowed!=null;
+            var previous=Installed;
+            Receipt updated=null;
+            if(mode!="none"&&(owned!=null||borrowed!=null)){
+                updated=Fs.Json().Deserialize<Receipt>(Fs.Encode(previous));
+                var record=updated.Files.SingleOrDefault(r=>IsHostSlot(r.Target));
+                if(record==null){
+                    record=new Record{Id=borrowed.Id,Hash=HostOf(borrowed)};
+                    updated.Files.Add(record);
+                }
+                record.Target=mode=="lvh"?Entry:Alt;
+                Fs.Need(steps.Any(s=>s.Target==record.Target&&s.After==record.Hash),"共享宿主与入口不匹配");
+                updated.NativeSince=DateTime.UtcNow.Ticks;
+                ValidReceipt(updated);
+            }
             info.Count=steps.Count;
-            info.Key=Fs.Hash(Fs.Utf.GetBytes(Fs.Encode(new{Game,mode,park,afterPark,steps,env})));
+            info.Key=Fs.Hash(Fs.Utf.GetBytes(Fs.Encode(new{Game,mode,park,afterPark,steps,env,receiptRevision,revision})));
             info.Details=Game+"\n"+info.Product+"   ·   "+info.Count+" 项入口改动\n\n"+
                 String.Join("\n",steps.Select(s=>s.Mode+"   "+s.Target+"\n"+(s.After??s.Before)))+
                 "\n\n保留以下目录不变：\nBepInEx/plugins · BepInEx/config · doorstop_config.ini · VisualPlugins";
@@ -173,6 +205,7 @@ public partial class Manager {
                         applied.Add(s);
                     }
                     Closed();
+                    if(updated!=null)WriteReceipt(updated);
                     if(afterPark==null){
                         if(File.Exists(FileAt(ParkFile)))File.Delete(FileAt(ParkFile));
                     }else{
@@ -181,6 +214,7 @@ public partial class Manager {
                 }catch{
                     if(!IsRunning()){
                         foreach(var s in applied.AsEnumerable().Reverse())WriteRuntime(s,txId,true);
+                        if(updated!=null)WriteReceipt(previous);
                         if(park==null){if(File.Exists(FileAt(ParkFile)))File.Delete(FileAt(ParkFile));}
                         else Fs.Save(FileAt(ParkFile),park);
                     }

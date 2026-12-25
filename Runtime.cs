@@ -23,6 +23,7 @@ public class RuntimeOffer {
 public class RuntimeJournal {
     public string Tx;
     public RuntimeReceipt Before,After;
+    public string MovedOwner,MovedHash;
     public List<Step> Steps=new List<Step>();
 }
 public partial class Manager {
@@ -291,7 +292,7 @@ public partial class Manager {
         if(remove!=null){
             bool bep=remove=="bep";
             Fs.Need(bep?before.Build!="":remove=="lvh"&&before.Slot!=""&&!before.RootFirst,"该前置未由 LMM 单独托管");
-            Fs.Need(!Installed.Files.Any(r=>NativeTarget(r.Target)||bep&&(r.Target.StartsWith(Plugins)||r.Target.StartsWith(GuestBase))),"请先停用并部署依赖此前置的模组，或恢复托管文件");
+            Fs.Need(!Installed.Files.Any(r=>r.Target==Entry||NativeTarget(r.Target)||bep&&(r.Target.StartsWith(Plugins)||r.Target.StartsWith(GuestBase))),"请先停用并部署依赖此前置的模组，或恢复托管文件");
             info.Action="卸载";info.Product=bep?before.Build:"原版 LVH 宿主";
             if(bep){
                 bool originalBare=before.RootFirst&&owned[Entry].Original==null;
@@ -312,6 +313,8 @@ public partial class Manager {
         }else{
             Fs.Need(current==null||isLVH||door,"winhttp.dll 归属未知，保留原件。请先核对现有加载器。");
             Fs.Need(!Fs.Exists(GP("LVHCore.dll"))&&!new[]{"LimbusVisualHost.Backup","SkillFormSwitch.Backup","LvbBridge.Backup","CertainSinclair.Backup","Bari10414.Backup"}.Any(k=>Fs.Exists(GP(k+"/pending.json"))),"旧桥或安装事务待处理，请先核对");
+            var standalone=Installed.Files.SingleOrDefault(r=>r.Target==Entry);
+            if(standalone!=null)Fs.Need(isLVH&&standalone.Hash==current,"独立 LVH 已被替换");
             bool modOwnsAlt=Installed.Files.Any(r=>r.Target==Alt&&r.Hash==other);
             Fs.Need(modOwnsAlt||!Installed.Files.Any(r=>r.Target==Alt),"已部署的 LVH 宿主发生变化，请先核对");
             Fs.Need(other==null||before.Slot==Alt||modOwnsAlt,"winhttp_alt.dll 已被其他安装占用，已保留两个入口");
@@ -327,7 +330,9 @@ public partial class Manager {
                 Fs.Need(dual||!isLVH&&other==null,"此 Doorstop 未验证双加载兼容性，已保留 LVH");
                 if(isLVH){
                     Fs.Need(other==null,"备用入口被占用");
-                    after.Slot=Alt;after.RootFirst=info.Moving=true;src.Add(Alt,entry);
+                    info.Moving=true;src.Add(Alt,entry);
+                    if(standalone==null){after.Slot=Alt;after.RootFirst=true;}
+                    else{tx.MovedOwner=standalone.Id;tx.MovedHash=standalone.Hash;}
                 }
                 if(door)Fs.Need(BepReady(),"当前 Doorstop 未指向有效的 BepInEx 6 IL2CPP，请先核对");
                 if(Fs.Exists(GP(DoorIni))){CheckDoorIni(GP(DoorIni));src[DoorIni]=GP(DoorIni);}
@@ -355,6 +360,11 @@ public partial class Manager {
             info.Action=info.Moving?"接入并安装":tx.Steps.Any(s=>s.Before!=null)?"备份并更新":"安装";
         }
 
+        if(tx.MovedOwner!=null){
+            // The mod receipt follows the host to Alt. The runtime owns only
+            // Doorstop; uninstalling it must not resurrect a removed package.
+            desired.Remove(Alt);desired[Entry].Original=null;
+        }
         after.Files=desired.Values.OrderBy(f=>f.Target,Fs.Eq).ToList();
         // Install the entry last; when removing, restore the old entry before touching its dependencies.
         tx.Steps=tx.Steps.OrderBy(s=>EqName(s.Target,Entry)?(info.Remove?-1:1):0).ToList();
@@ -387,7 +397,7 @@ public partial class Manager {
             Fs.Save(FileAt(RuntimeTx),tx);
             try{
                 foreach(var s in tx.Steps)WriteRuntime(s,tx.Tx,false);
-                Closed();Fs.Save(FileAt(RuntimeFile),after);File.Delete(FileAt(RuntimeTx));
+                Closed();MoveHostReceipt(tx,false);Fs.Save(FileAt(RuntimeFile),after);File.Delete(FileAt(RuntimeTx));
             }catch{
                 if(!IsRunning())UndoRuntime(tx);
                 throw;
@@ -432,22 +442,35 @@ public partial class Manager {
             Fs.Need(Fs.Actual(path)==to,"写入校验失败");
         }finally{if(created&&Fs.Exists(tmp))File.Delete(Fs.Io(tmp));}
     }
+    void MoveHostReceipt(RuntimeJournal tx,bool undo){
+        if(tx.MovedOwner==null)return;
+        var next=Fs.Json().Deserialize<Receipt>(Fs.Encode(Installed));
+        var host=next.Files.Single(r=>IsHostSlot(r.Target));
+        Fs.Need(host.Id==tx.MovedOwner&&host.Hash==tx.MovedHash,"迁移宿主与托管记录不符");
+        host.Target=undo?Entry:Alt;
+        next.NativeSince=DateTime.UtcNow.Ticks;
+        ValidReceipt(next);WriteReceipt(next);
+    }
     void UndoRuntime(RuntimeJournal tx){
         VerifyRuntime(tx.Before);VerifyRuntime(tx.After);
         Fs.Need(EqName(tx.After.Game,Game)&&Regex.IsMatch(tx.Tx,@"\A[a-f0-9]{32}\z"),"前置恢复目录不一致");
         string receipt=Fs.Encode(LoadRuntime());
         Fs.Need(receipt==Fs.Encode(tx.Before)||receipt==Fs.Encode(tx.After),"前置回执已变化");
         var seen=new HashSet<string>(Fs.Eq);
+        if(tx.MovedOwner!=null)Fs.Need(Installed.Files.Any(r=>IsHostSlot(r.Target)&&r.Id==tx.MovedOwner&&r.Hash==tx.MovedHash)&&
+            tx.Steps.Any(s=>s.Target==Alt&&s.Before==null&&s.After==tx.MovedHash)&&tx.Steps.Any(s=>s.Target==Entry&&s.Before==tx.MovedHash&&s.After==DoorHash),"迁移事务不一致");
         foreach(var s in tx.Steps){
             var a=tx.Before.Files.SingleOrDefault(p=>EqName(p.Target,s.Target));
             var b=tx.After.Files.SingleOrDefault(p=>EqName(p.Target,s.Target));
+            if(tx.MovedOwner!=null&&s.Target==Entry)a=new Part{Hash=tx.MovedHash};
+            if(tx.MovedOwner!=null&&s.Target==Alt)b=new Part{Hash=tx.MovedHash};
             Fs.Need(seen.Add(s.Target)&&(a!=null||b!=null)&&s.Before==(a==null?b.Original:a.Hash)&&s.After==(b==null?a.Original:b.Hash),"前置事务与回执不符");
             Fs.Need(s.Before==null||Fs.Actual(Blob(s.Before))==s.Before,"原件缺失 · "+s.Target);
             string live=Fs.Actual(GP(s.Target));
             Fs.Need(live==s.Before||live==s.After,"外部改动，暂停恢复 · "+s.Target);
         }
         foreach(var s in tx.Steps.AsEnumerable().Reverse())WriteRuntime(s,tx.Tx,true);
-        Fs.Save(FileAt(RuntimeFile),tx.Before);File.Delete(FileAt(RuntimeTx));
+        MoveHostReceipt(tx,true);Fs.Save(FileAt(RuntimeFile),tx.Before);File.Delete(FileAt(RuntimeTx));
     }
 }
 }

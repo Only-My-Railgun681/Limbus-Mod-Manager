@@ -34,24 +34,43 @@ partial class Desktop {
  void HealthCards(StackPanel d){
   var tools=GridOf(0,-1);
   At(tools,0,T("游戏更新检查",18,Light,true));d.Children.Add(tools);
-  if(health.Any(x=>x.Actionable||x.Release))
+  if(health.Any(x=>x.Source!="原版 LVH"&&(x.Actionable||x.Release)))
     At(tools,1,Btn("预览停用受影响项","",()=>ReviewFix(null)));
+  if(scan.LvhStatus!=""){
+   var info=new StackPanel();
+   var row=GridOf(0,-1);var note=new StackPanel();
+   note.Children.Add(T("原版 LVH   ·   "+scan.LvhStatus,14,scan.LvhStatus=="不兼容"?Bad:scan.LvhStatus=="版本匹配"?"#79D5A5":Gold,true));
+   note.Children.Add(Gap(Para(scan.LvhNote,Muted,13),0,4));
+   At(row,0,note);
+   if(health.Any(f=>f.Source=="原版 LVH"&&f.Actionable))
+    At(row,1,Btn("仅暂停受影响插件","",()=>ReviewSafetySelection(null,true)));
+   info.Children.Add(row);
+   foreach(var group in health.Where(f=>f.Source=="原版 LVH").GroupBy(f=>new{f.Option,f.Component,f.Reason})){
+    var f=group.First();var detail=GridOf(0,-1);
+    string names=String.Join("、",group.Select(q=>q.Name).Distinct());
+    At(detail,0,Para(f.Component+"     "+names,Light,13));
+    At(detail,1,T(f.Reason,13,Gold));
+    detail.ToolTip=f.Evidence;
+    info.Children.Add(Gap(Line(),0,10,0,8));info.Children.Add(detail);
+   }
+   d.Children.Add(Gap(Box(info,Dark,14,14,Edge),0,8,0,6));
+  }
   if(!scan.GameReady)d.Children.Add(Para("请先确认游戏目录。",Muted));
-  else if(health.Count==0)d.Children.Add(Gap(Para("已选模组与当前游戏版本匹配，暂未发现失效文件。",Blue,14),0,6,0,8));
+  else if(health.Count==0&&scan.LvhStatus=="")d.Children.Add(Gap(Para("已选模组与当前游戏版本匹配，暂未发现失效文件。",Blue,14),0,6,0,8));
   else{
    if(scan.BepNote!=""){
     var info=new StackPanel();info.Children.Add(Para(scan.BepNote,Gold,14));
     info.Children.Add(Gap(Para(scan.BepEvidence,Muted,12),0,4));
     d.Children.Add(Gap(Box(info,Dark,12,10,Edge),0,7,0,6));
    }
-   var other=health.Where(f=>f.Source!="加载器");
+   var other=health.Where(f=>f.Source!="加载器"&&f.Source!="原版 LVH");
    if(other.Any())d.Children.Add(Para("仅检查已启用或已部署的文件。版本差异可能来自更新或外部修改。",Muted));
    foreach(var set in other.GroupBy(f=>new{f.Id,f.Option,f.Reason})){
     var f=set.First();var card=GridOf(0,-1);
     At(card,0,Gap(T(FindingTitle(f)+(set.Count()>1?"  ·  "+set.Count()+" 项":""),14,Light,true),0,0,12));
     At(card,1,T(f.Reason,13,Gold));
     var line=Box(card,Dark,12,10,Edge);
-    line.ToolTip=String.Join("\n",set.Select(x=>x.Target));d.Children.Add(Gap(line,0,0,0,5));
+    line.ToolTip=String.Join("\n",set.Select(x=>x.Target))+(f.Evidence==""?"":"\n"+f.Evidence);d.Children.Add(Gap(line,0,0,0,5));
    }
 
   }
@@ -72,9 +91,10 @@ partial class Desktop {
   }
   d.Children.Add(Gap(Line(),0,12,0,12));
  }
- async void ReviewFix(Finding issue){
+ void ReviewFix(Finding issue){ReviewSafetySelection(issue,false);}
+ async void ReviewSafetySelection(Finding issue,bool lvh){
   if(preview||saving||busy)return;
-  string key=issue==null?null:issue.Key;
+  string key=lvh?"lvh":issue==null?null:issue.Key;
   Freeze(true);ProgressText("正在检查停用范围和备份…");
   SafetyReview r;
   try{r=await Task.Run(()=>new Manager().Safety(key));}

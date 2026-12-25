@@ -132,7 +132,7 @@ public partial class Manager {
             
             var files=RealFiles(dir).Where(x=>!Installed.Files.Any(r=>Fs.Eq.Equals(r.Target,prefix+x.Substring(dir.Length+1).Replace('\\','/'))));
             if(prefix==Visual){
-                if(files.Any()&&a.RuntimeSlot=="")a.ExternalNative=true;
+                if(files.Any()&&(a.RuntimeSlot==""||a.ManagedHost))a.ExternalNative=true;
                 continue;
             }
             foreach(var group in files.GroupBy(x=>x.Substring(dir.Length+1).Split('\\')[0].Split('.')[0],Fs.Eq)){
@@ -174,7 +174,7 @@ public partial class Manager {
         }
         a.GameReady=true;
         if(Installed.Files.Count>0&&(!Fs.Eq.Equals(Game,Installed.Game)||!Fs.Eq.Equals(Cache,Installed.Cache)))a.Issues.Add("回执与当前游戏或缓存路径不一致");
-        ScanRuntime(a);ScanPark(a);
+        ScanRuntime(a);ScanPark(a);ScanHost(a);
         foreach(var k in new[]{"LvbBridge.Backup","CertainSinclair.Backup","Bari10414.Backup","LimbusVisualHost.Backup","SkillFormSwitch.Backup","BepInEx/plugins/LvbShared"})
             if(Fs.Exists(GP(k+"/pending.json")))a.Issues.Add(k+" 有未处理的安装事务");
         foreach(var n in new[]{"LVHCore.dll","LimbusVisualHost.Backup/installed.json","SkillFormSwitch.Backup/installed.json"})
@@ -228,6 +228,7 @@ public partial class Manager {
         foreach(var m in a.External.Where(m=>m.Owner==Unknown))a.Alerts.Add("未知来源，禁止覆盖 · "+m.Name);
         ReadMergeInputs(a);
         ReadLogs(a);
+        CheckHostBuild(a);
         return a;
     }
     static string Redact(string text){
@@ -297,7 +298,7 @@ public partial class Manager {
         Directory.CreateDirectory(Path.GetDirectoryName(d));
         using(var z=ZipFile.Open(d,ZipArchiveMode.Create)){
             var preview=Preview(a,false);
-            var info=new {conflicts=preview.Conflicts.Select(Redact).ToArray(),a.Doorstop,a.Bep,a.BepLoaded,a.BepState,a.BepLogStale,a.BepNote,a.BepEvidence,a.Guest,a.Shared,a.Rodion,a.OriginalLoaded,a.OriginalPartial,a.OriginalFailed,OriginalNote=Redact(a.OriginalNote),NativeStates=a.NativeStates.GroupBy(x=>Redact(x.Key)).ToDictionary(g=>g.Key,g=>Redact(g.First().Value)),a.Pending,a.LoaderCount,a.Errors,a.Warnings,a.Exceptions,a.CacheEntries,a.UnknownCache,
+            var info=new {conflicts=preview.Conflicts.Select(Redact).ToArray(),a.Doorstop,a.Bep,a.BepLoaded,a.BepState,a.BepLogStale,a.BepNote,a.BepEvidence,a.Guest,a.Shared,a.Rodion,a.OriginalLoaded,a.OriginalPartial,a.OriginalFailed,a.LvhStatus,a.LvhNote,a.AssemblyHash,OriginalNote=Redact(a.OriginalNote),NativeStates=a.NativeStates.GroupBy(x=>Redact(x.Key)).ToDictionary(g=>g.Key,g=>Redact(g.First().Value)),a.Pending,a.LoaderCount,a.Errors,a.Warnings,a.Exceptions,a.CacheEntries,a.UnknownCache,
                 issues=a.Issues.Select(Redact).ToArray(),mods=a.External.Concat(Db.Items).Select(m=>new{Owner=Redact(m.Owner),Kind=Redact(m.Kind),m.Count,m.Active,name=Redact(m.Name),version=Redact(m.Version)}).ToArray()};
             var findings=Shield(a).Concat(a.Failures).Select(f=>new{source=Redact(f.Source),mod=Redact(f.Name),component=Redact(f.Component),reason=Redact(f.Reason),evidence=Redact(f.Evidence)}).ToArray();
             using(var wr=new StreamWriter(z.CreateEntry("findings.json").Open(),Fs.Utf))wr.Write(Fs.Encode(findings));

@@ -15,7 +15,7 @@ public partial class Manager {
         return a.OriginalPartial&&line==OptionalBuffLookup?1:level;
     }
     static string DirectId(string key){
-        if(!IsVisual(key)||LeiHelper(key))return null;
+        if(!IsVisual(key)||key.Substring(Visual.Length).Contains("/")||LeiHelper(key))return null;
         if(key==Visual+"frame.flag")return "frame";
         if(key==Visual+"SkillFormSwitch.dll")return "form";
         return key.EndsWith(".dll")?Path.GetFileNameWithoutExtension(key):null;
@@ -23,17 +23,19 @@ public partial class Manager {
     public string DirectStatus(Audit a,Mod mod){
         var expected=Enabled(mod,Installed.Snapshot).Where(t=>DirectId(t.Target)!=null).ToArray();
         if(!Installed.Snapshot.On.Contains(mod.Id)||expected.Length==0)
-            return Installed.Files.Any(r=>r.Id==mod.Id&&r.Target==Alt)?"提供共享宿主":"未部署原生组件";
-        if(a.OriginalFailed)return "上次验证失败";
-        if(expected.Any(t=>!Installed.Files.Any(r=>r.Target==t.Target&&r.Hash==t.Hash)))return "组件版本已变";
+            return Installed.Files.Any(r=>r.Id==mod.Id&&IsHostSlot(r.Target))?"提供共享宿主":"未部署原生组件";
+        if(a.OriginalFailed&&(a.FailedModules.Count==0||expected.Any(t=>a.FailedModules.Contains(DirectId(t.Target)))))return "上次验证失败";
+        var shared=ResolveHost(Db.Items,Installed.Snapshot,a);
+        if(expected.Any(t=>!shared.Skip(mod,t)&&!Installed.Files.Any(r=>r.Target==t.Target&&r.Hash==t.Hash)))return "组件版本已变";
         if(a.OriginalPartial&&expected.Any(t=>DirectId(t.Target)=="form"))return "已初始化 · 原版状态图标";
         return expected.All(t=>a.NativeStates.ContainsKey(DirectId(t.Target))&&a.NativeStates[DirectId(t.Target)]=="initialized")?"上次已初始化":"尚未验证";
     }
     void ReadOriginal(Audit a){
-        var records=Installed.Files.Where(r=>NativeTarget(r.Target)).Concat(a.OriginalFiles.Select(f=>new Record{Target=f.Target,Hash=f.Hash})).ToArray();
+        var records=Installed.Files.Where(r=>r.Target==Entry||NativeTarget(r.Target)).Concat(a.OriginalFiles.Select(f=>new Record{Target=f.Target,Hash=f.Hash})).ToArray();
         bool single=a.RuntimeSlot==Entry;
         var host=records.FirstOrDefault(r=>r.Target==(single?Entry:Alt));
         string path=GP(HostLog);
+        if(a.ParkedMode=="none")return;
         if(host==null&&!a.AltPresent&&!File.Exists(path))return;
         foreach(var id in records.Select(r=>DirectId(r.Target)).Where(t=>t!=null))a.NativeStates[id]="unverified";
         string text="";
@@ -74,20 +76,26 @@ public partial class Manager {
                 var form=records.FirstOrDefault(r=>DirectId(r.Target)=="form");
                 // The 2.1.0 package reports "READY 2.0.0" in its own log.
                 if(form!=null&&(form.Hash.StartsWith("667871a05adf")?!line.StartsWith("FORM READY Rien 3.0 RELEASE:"):
-                    form.Hash.StartsWith("ea03a96bb5e5")&&!line.StartsWith("FORM READY 2.0.0:")))failed=true;
+                    form.Hash.StartsWith("ea03a96bb5e5")&&!line.StartsWith("FORM READY 2.0.0:"))){failed=true;a.FailedModules.Add("form");}
                 ready.Add("form");
             }
             var hit=Regex.Match(line,@"^PLUGIN READY ([a-z][a-z0-9_-]{0,47}): ABI-1$");
             if(hit.Success)ready.Add(hit.Groups[1].Value);
             // An ordinary end-of-battle music teardown, not a module STOP. Keep the failure matcher strict elsewhere.
             if(line==MusicEnd)continue;
-            if(Regex.IsMatch(line,@"^(?:CONFLICT:|PLUGIN LIMIT:|(?:[\w -]+ )?(?:STOP|ERROR|FATAL|FAILED|DENIED|REJECT)\b|NATIVE STATUS: (?:FAIL|STOP))|\bmanaged_errors=[1-9]|\binstall denied\b",RegexOptions.IgnoreCase))failed=true;
+            if(Regex.IsMatch(line,@"^(?:CONFLICT:|PLUGIN LIMIT:|(?:[\w -]+ )?(?:STOP|ERROR|FATAL|FAILED|DENIED|REJECT)\b|NATIVE STATUS: (?:FAIL|STOP))|\bmanaged_errors=[1-9]|\binstall denied\b",RegexOptions.IgnoreCase)){
+                failed=true;
+                foreach(var id in a.NativeStates.Keys)
+                    if(Regex.IsMatch(line,@"(?<![\w-])"+(id=="form"?"(?:form|SkillFormSwitch)":Regex.Escape(id))+@"(?![\w-])",RegexOptions.IgnoreCase))
+                        a.FailedModules.Add(id);
+            }
         }
         if(lines[0].Contains("frame=1"))ready.Add("frame");
         if(ready.Any(id=>!a.NativeStates.ContainsKey(id)))failed=true;
         if(color){a.Warnings++;a.Alerts.Add("小指辛克莱已就绪（重复的技能边框已自动跳过，保留原有边框，不影响使用）");}
         foreach(var id in a.NativeStates.Keys.ToArray())
-            a.NativeStates[id]=failed?"failed":native&&ui&&ready.Contains(id)?"initialized":"unverified";
+            a.NativeStates[id]=failed&&(a.FailedModules.Count==0||a.FailedModules.Contains(id))?"failed":
+                native&&ui&&ready.Contains(id)?"initialized":"unverified";
         a.OriginalFailed=failed;
         a.OriginalLoaded=!failed&&native&&ui&&a.NativeStates.Count>0&&a.NativeStates.Values.All(t=>t=="initialized");
         a.OriginalPartial=optional&&a.OriginalLoaded;

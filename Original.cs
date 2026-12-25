@@ -9,7 +9,6 @@ namespace Lmm {
 public partial class Manager {
     internal const string Alt="winhttp_alt.dll", Visual="VisualPlugins/";
     internal const string Desktop="LimbusCompany_Data/StreamingAssets/Assets/Sound/FMODBuilds/Desktop/";
-    internal const string HostHash="b3721f1447c7439722bbeac8d99e164b1c0cd83d70a192e372bfe9d2b9b2591d";
     internal const string DoorHash="0f39399eba05dea9419781187ae2a6b0555afcdf1859f1319b6213be7729013b";
     // Fixed baseline for these resource versions. Never learn rollback hashes from an incoming ZIP.
     static readonly Dictionary<string,string> Stock=new Dictionary<string,string>(Fs.Eq){
@@ -71,44 +70,53 @@ public partial class Manager {
     static string VoiceKey(string path){return Path.GetFileName(path).Split('.')[0];}
     static bool IsVisual(string path){return path.StartsWith(Visual,StringComparison.Ordinal);}
     static bool NativeTarget(string path){
-        return path==Alt||LeiAudio(path)||path==Visual+"lh10512_borders.txt"||path==Visual+"SkillFormSwitch.dll"||path==Visual+"frame.flag"||
-            path==Visual+"pinky_s3/display.flag"||path==Visual+"rodion_mang/ui.flag"||
-            Regex.IsMatch(path,@"\AVisualPlugins/[a-z][a-z0-9_-]{0,47}\.(dll|plugin)\z");
+        if(path==Alt||LeiAudio(path)||path==Visual+"lh10512_borders.txt"||path==Visual+"SkillFormSwitch.dll"||path==Visual+"frame.flag")return true;
+        var hit=Regex.Match(path,@"\AVisualPlugins/(?<id>[a-z][a-z0-9_-]{0,47})(?<ext>\.dll|\.plugin|/.+)\z");
+        if(!hit.Success||!ModuleId(hit.Groups["id"].Value))return false;
+        string id=hit.Groups["id"].Value;
+        return ModuleTarget(id,path);
+    }
+    static bool ModuleTarget(string id,string path){
+        if(id=="frame")return path==Visual+"frame.flag";
+        if(id=="form")return path==Visual+"SkillFormSwitch.dll"||path==Visual+"form.plugin";
+        return path==Visual+id+".dll"||path==Visual+id+".plugin"||
+            (path.StartsWith(Visual+id+"/",StringComparison.Ordinal)&&Fs.Rel(path)==path);
     }
     public static bool DirectOn(Mod m,Profile p){return m.IsDirect&&p!=null&&Enabled(m,p).Any(t=>IsVisual(t.Target));}
     static string NativeDigest(Mod m){
         var data=m.Parts.Where(f=>NativeTarget(f.Target)).OrderBy(f=>f.Target,StringComparer.Ordinal).Select(f=>f.Target+"="+f.Hash);
-        return Fs.Hash(Fs.Utf.GetBytes(String.Join("\n",data)));
+        string manifest=m.Package==null?"":("\n"+Fs.Encode(m.Package));
+        return Fs.Hash(Fs.Utf.GetBytes(String.Join("\n",data)+manifest));
     }
     static bool ApprovedNative(Mod m){return m.IsDirect&&!m.Blocked&&m.Approved&&m.Fingerprint==NativeDigest(m);}
-    static Mod HostSource(IEnumerable<Mod> items){
-        var hosts=items.Where(m=>ApprovedNative(m)&&m.Parts.Any(f=>f.Target==Alt)).ToList();
-        if(hosts.Count==0)return null;
-        return hosts.OrderByDescending(m=>m.Parts.Any(f=>f.Target==Alt&&f.Hash==HostHash)?3:0)
-            .ThenByDescending(m=>m.Parts.Count(f=>IsVisual(f.Target)))
-            .ThenByDescending(m=>m.Version??"",StringComparer.Ordinal)
-            .ThenBy(m=>m.Id,StringComparer.Ordinal)
-            .First();
-    }
     public sealed class NativeFile {
         public string target{get;set;} public string payload{get;set;} public string sha256{get;set;}
     }
     public sealed class ModuleSpec {
         public string id{get;set;} public string version{get;set;} public int host_abi{get;set;}
+        public string[] require_host{get;set;} public string[] claims{get;set;}
         public NativeFile[] files{get;set;}
     }
+    public sealed class AssemblySpec {
+        public string sha256{get;set;} public long size{get;set;} public long timestamp{get;set;} public long image_size{get;set;}
+    }
     public sealed class NativePack {
+        public string[] host_capabilities{get;set;} public string[] prior_registered_hosts{get;set;}
+        public AssemblySpec game_assembly{get;set;}
+        public string display_name{get;set;}
         public string format{get;set;} public int host_abi{get;set;} public string host_sha256{get;set;}
         public ModuleSpec plugin{get;set;} public ModuleSpec[] bundled_plugins{get;set;}
     }
     static void NativeParts(Mod m,Dictionary<string,string> files,string key,Dictionary<string,string> paths){
+        Fs.Need(new FileInfo(Fs.Io(files[key])).Length<=1048576,"LVH 清单过大");
         var pack=Fs.Load<NativePack>(files[key]);
         Fs.Need(pack!=null&&pack.format=="LimbusVisualHost.Package.v1"&&pack.host_abi==1&&pack.plugin!=null&&
-            pack.bundled_plugins!=null&&pack.bundled_plugins.Length<=16&&pack.bundled_plugins.Any(t=>t.id==pack.plugin.id),"不支持的 LVH 清单或主组件缺失");
+            pack.bundled_plugins!=null&&pack.bundled_plugins.Length<=18&&pack.bundled_plugins.All(t=>t!=null)&&pack.bundled_plugins.Any(t=>t.id==pack.plugin.id&&t.version==pack.plugin.version),"不支持的 LVH 清单或主组件缺失");
+        ValidateManifest(pack);m.Package=pack;
         string prefix=key.Substring(0,key.Length-"manifest.json".Length)+"payload/";
         string host;
         if(files.TryGetValue(prefix+"winhttp.dll",out host)){
-            Fs.Need(Fs.Sha(host)==pack.host_sha256&&ValidHost(host,pack.host_sha256),"LVH 宿主摘要或格式无效");
+            Fs.Need(new FileInfo(Fs.Io(host)).Length<=16777216&&Fs.Sha(host)==pack.host_sha256&&ValidHost(host,pack.host_sha256),"LVH 宿主摘要或格式无效");
             Add(m,Alt,host,pack.host_sha256,null,paths,true);
         }
         var seen=new HashSet<string>(Fs.Eq);
@@ -117,12 +125,12 @@ public partial class Manager {
             Fs.Need(mod.host_abi==1&&ModuleId(id)&&seen.Add(id)
                 &&Regex.IsMatch(mod.version,@"\A[0-9][0-9.]{0,24}\z")&&mod.files!=null&&mod.files.Length>0,"LVH 组件 ID、版本或 ABI 无效");
             string dll=Visual+(id=="form"?"SkillFormSwitch":id)+".dll",def=Visual+id+".plugin";
-            var option=new Option{Id="lvh-"+id,Name=(id=="form"?"SkillFormSwitch":id)+" "+mod.version,Group="原版 LVH",
-                DefaultOff=id!=pack.plugin.id,Description=id==pack.plugin.id?"原包主组件":"附带组件，默认关闭"};
+            var option=new Option{Id="lvh-"+id,Name=(id=="form"?"SkillFormSwitch":id=="frame"?"技能边框":id)+" "+mod.version,Group="原版 LVH",
+                DefaultOff=id!=pack.plugin.id&&!(id=="frame"&&pack.prior_registered_hosts!=null),
+                Description=id==pack.plugin.id?"原包主组件":id=="frame"?"共享技能边框":"附带组件，默认关闭"};
             foreach(var file in mod.files){
                 var t=Fs.Rel(file.target);
-                Fs.Need((id=="frame"?t==Visual+"frame.flag":
-                    t==dll||t==def||id=="pinky_s3"&&t==Visual+id+"/display.flag"||id=="rodion_mang"&&t==Visual+id+"/ui.flag")&&
+                Fs.Need(ModuleTarget(id,t)&&
                     Fs.Digest(file.sha256)&&!Fs.Rel(file.payload).Contains("/"),"LVH 清单越界或缺少摘要 · "+t);
                 string src;
                 Fs.Need(files.TryGetValue(prefix+file.payload,out src)&&new FileInfo(Fs.Io(src)).Length<=67108864,"LVH 组件缺失或过大 · "+t);
@@ -143,7 +151,7 @@ public partial class Manager {
         }
         m.Version=pack.plugin.version;m.Kind="原版 LVH";m.Art="guest";m.Fingerprint=NativeDigest(m);
         m.Note=m.Parts.Any(t=>t.Target==Alt)
-            ?"自带原版 LVH 宿主 · 信任后即可直接部署（多包时自动优选兼容最全版本）"
+            ?"自带原版 LVH 宿主 · 信任后即可直接部署（按插件需求共用宿主）"
             :"包内未附带 LVH 宿主 · 请导入并信任任意一个含原版 LVH 宿主的模组包";
     }
     bool OriginalPack(Mod m,Dictionary<string,string> files,Dictionary<string,string> paths){
@@ -206,14 +214,25 @@ public partial class Manager {
         }
         var banks=files.Keys.Where(k=>k.EndsWith(".bank",StringComparison.OrdinalIgnoreCase)).GroupBy(VoiceKey,Fs.Eq);
         foreach(var bank in banks.OrderBy(g=>g.Key,StringComparer.Ordinal)){
-            var o=new Option{Id="voice-"+bank.Key,Name=bank.Key,Group="FMOD 语音",Description="主库与 assets.bank 成对切换"};
-            Fs.Need(bank.Count()==2&&bank.Select(Path.GetDirectoryName).Distinct(Fs.Eq).Count()==1,"请把同名主库和 .assets.bank 放在同一文件夹，拖入整个文件夹或 ZIP · "+bank.Key);
-            foreach(var k in bank){
-                string target=Desktop+Path.GetFileName(k),original;
-                Fs.Need(Stock.TryGetValue(target,out original)&&Stock.Keys.Contains(target,StringComparer.Ordinal),"未登记语音库 · "+target);
-                Add(m,target,files[k],null,original,paths,true);o.Targets.Add(target);
+            var pairs=bank.GroupBy(Path.GetDirectoryName,Fs.Eq).OrderBy(g=>Regex.IsMatch(Path.GetFileName(g.Key),@"^(单|仅|solo\b|single\b)",RegexOptions.IgnoreCase)?0:1)
+                .ThenBy(g=>Path.GetFileName(g.Key).Count(c=>"+＋、&".Contains(c))).ThenBy(g=>g.Key,StringComparer.Ordinal).ToList();
+            bool variants=pairs.Count>1;
+            string group=variants?"语音版本 · "+bank.Key.Replace("Voice_Default_",""):"FMOD 语音";
+            foreach(var pair in pairs){
+                Fs.Need(pair.Count()==2&&pair.Any(k=>Path.GetFileName(k)==bank.Key+".bank")&&pair.Any(k=>Path.GetFileName(k)==bank.Key+".assets.bank"),
+                    "请把同名主库与 .assets.bank 放在同一文件夹，拖入整个文件夹或 ZIP · "+bank.Key);
+                string title=variants?Path.GetFileName(pair.Key):bank.Key;
+                Fs.Need(!variants||!String.IsNullOrEmpty(title)&&!m.Options.Any(q=>q.Group==group&&q.Name==title),"重复或缺失语音版本名称");
+                var o=new Option{Id="voice-"+bank.Key+(variants?"-"+Fs.Hash(Fs.Utf.GetBytes(title)).Substring(0,12):""),
+                    Name=title,Group=group,Single=variants,Description="主库和录音库一起切换"};
+                foreach(var k in pair){
+                    string target=Desktop+Path.GetFileName(k),original;
+                    Fs.Need(Stock.TryGetValue(target,out original)&&Stock.Keys.Contains(target,StringComparer.Ordinal),"未登记语音库 · "+target);
+                    Add(m,target,files[k],null,original,paths,true,variants?o.Id:"");o.Targets.Add(target);
+                }
+                m.Options.Add(o);
             }
-            m.Options.Add(o);
+            if(variants)m.Options.Add(new Option{Id="voice-"+bank.Key+"-off",Name="保留原版",Group=group,Single=true,Description="此模组不替换这组语音"});
         }
         foreach(var file in files.Where(x=>Has(x.Key,"LCJE")&&x.Key.EndsWith("/文本.json",StringComparison.OrdinalIgnoreCase))){
             if(Fs.Sha(file.Value)==ReviewedIndices)AddTextSpec(m,file.Value,paths,true);

@@ -246,6 +246,12 @@ partial class Desktop {
   if(set.Count==1){
    Add(p,"打开详情窗口",()=>Zoom(x));Add(p,"重命名",()=>Rename(x));Add(p,"打开文件夹",()=>OpenMod(x));
    if(!x.Locked){
+    if(x.IsDirect&&!x.Blocked&&x.Options.Any(t=>t.Group=="Unity 皮肤"||t.Group=="FMOD 语音"||t.Group.StartsWith("语音版本 · ")))
+     Add(p,"仅外观与语音",()=>Edit(r=>{
+      foreach(var o in x.Options.Where(t=>!t.Single))Manager.SetFeature(r.Profile,x,o.Id,o.Group=="Unity 皮肤"||o.Group=="FMOD 语音");
+      Manager.Include(r.Profile,x.Id);
+      if(!r.Profile.On.Contains(x.Id))r.Profile.On.Add(x.Id);
+     }));
     Add(p,"设置封面…",()=>ChangeCover(x,false));
     if(x.CustomCover)Add(p,"清除自定义封面",()=>ChangeCover(x,true));
    }

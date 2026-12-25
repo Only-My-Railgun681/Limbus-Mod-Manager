@@ -15,7 +15,7 @@ partial class Desktop {
   });
   add("从文件夹导入…",PickFolder);
   if(scan.RuntimeBuild!="")add("卸载托管的 BepInEx…",()=>RemoveRuntime("bep"));
-  if(scan.RuntimeSlot!=""&&!scan.RuntimeMigrated)add("卸载独立 LVH 宿主…",()=>RemoveRuntime("lvh"));
+  if(scan.RuntimeSlot!=""&&!scan.RuntimeMigrated&&!scan.ManagedHost&&!scan.ExternalState&&scan.ParkedMode=="")add("卸载独立 LVH 宿主…",()=>RemoveRuntime("lvh"));
   PresentMenu(menu);
  }
  int RuntimePrompt(RuntimeOffer r,string mod){

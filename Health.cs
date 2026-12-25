@@ -36,6 +36,7 @@ public partial class Manager {
         // A runtime compatibility notice never authorizes disabling a mod or releasing a backup.
         if(a.BepNote!="")list.Add(new Finding{Target="GameAssembly.dll",Name="BepInEx",Component="加载器兼容性",
             Source="加载器",Reason=a.BepNote,Evidence=a.BepEvidence});
+        list.AddRange(HostHealth(a,Db.Current));
         var receipts=Installed.Files.ToDictionary(r=>r.Target,Fs.Eq);
         var active=Db.Items.Where(m=>Db.Current.On.Contains(m.Id)).ToList();
         var parts=active.ToDictionary(x=>x.Id,x=>Enabled(x,Db.Current).ToArray());
@@ -44,7 +45,7 @@ public partial class Manager {
             if(!list.Any(t=>t.Id==f.Id&&t.Target==f.Target&&t.Reason==f.Reason))list.Add(f);
         };
         foreach(var r in Installed.Files){
-            if(r.Target==Alt&&a.ParkedMode!="")continue;
+            if(IsHostSlot(r.Target)&&a.ParkedMode=="none")continue;
             if(drift!=null&&!drift.Contains(r.Target))continue;
             string cur;
             try{cur=Fs.Actual(Target(r.Target));}
@@ -66,8 +67,8 @@ public partial class Manager {
             }
         }
         var loader=!a.Bep||!a.Doorstop;
-        bool host=active.Any(x=>DirectOn(x,Db.Current))&&(a.RuntimeSlot!=Entry&&(loader||!a.DualProxy)||a.LegacyBridge||a.ExternalNative||
-            failed.Contains(Alt)||a.RuntimeSlot==""&&HostSource(Db.Items)==null);
+        bool host=active.Any(x=>DirectOn(x,Db.Current))&&(!CanUseHost(a)||a.LegacyBridge||a.ExternalNative||
+            failed.Any(IsHostSlot)||a.RuntimeSlot==""&&HostSource(Db.Items)==null);
         foreach(var x in active){
             foreach(var p in parts[x.Id]){
                 var k=p.Target;string why="";
@@ -90,7 +91,7 @@ public partial class Manager {
                     }catch{why="缓存目录不可读";}
                 }
                 if(RuntimePart(p)){
-                    if(IsVisual(k)&&host)why="原版 LVH 入口或共享宿主不可用";
+                    if(IsVisual(k)&&host&&a.ParkedMode!="none")why="原版 LVH 入口或共享宿主不可用";
                     else if(loader&&!IsVisual(k))why="Doorstop 或 BepInEx 不可用";
                     else if(x.IsGuest&&!a.Guest)why="缺少 Guest 加载器";
                     // Attribute a loader problem to its DLL, not every sidecar/audio file.
@@ -125,7 +126,7 @@ public partial class Manager {
         var a=Scan();var result=new SafetyReview();
         Fs.Need(a.GameReady&&!a.Pending&&!a.Running,"请先退出游戏，确认游戏路径和未完成事务");
         var before=Db.Current;var after=result.After=before.Copy();
-        var findings=String.IsNullOrEmpty(errorKey)?Shield(a):a.Failures.Where(f=>f.Key==errorKey&&f.Actionable).ToList();
+        var findings=errorKey=="lvh"?HostHealth(a,before):String.IsNullOrEmpty(errorKey)?Shield(a):a.Failures.Where(f=>f.Key==errorKey&&f.Actionable).ToList();
         Fs.Need(findings.Count>0,"当前没有需要处理的项目，请刷新");
         var seen=new HashSet<string>();
         foreach(var f in findings.Where(t=>t.Actionable))
@@ -153,7 +154,7 @@ public partial class Manager {
         var deployment=after;
         // A separate user draft must not be applied implicitly. If a deployed
         // resource drifted, withdraw only its components from the installed snapshot.
-        if(dirty&&result.Release.Count>0&&LogicalChangeCount(Installed.Snapshot,Installed,Db.Items)==0){
+        if(dirty&&(result.Release.Count>0||errorKey=="lvh")&&LogicalChangeCount(Installed.Snapshot,Installed,Db.Items)==0){
             deployment=Installed.Snapshot.Copy();deployment.Name=before.Name;
             var priorSeen=new HashSet<string>();
             foreach(var f in findings.Where(t=>t.Actionable||t.Release&&t.Target!=Alt)){

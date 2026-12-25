@@ -174,27 +174,27 @@ public partial class Manager {
         var planned=originals.Where(m=>onIds.Contains(m.Id)&&DirectOn(m,current)).Select(m=>Db.Layout.Name(m)).Distinct().ToList();
         var deployed=originals.Where(m=>depIds.Contains(m.Id)&&DirectOn(m,installed.Snapshot)).Select(m=>Db.Layout.Name(m)).Distinct().ToList();
         bool hasOrig=scan.RuntimeSlot!=""||originals.Count>0||scan.AltPresent||scan.ExternalNative||scan.ParkedLvh;
-        bool lvhOnly=scan.ParkedMode=="lvh";
         bool lvhParked=scan.ParkedMode=="none"&&scan.ParkedLvh;
         bool collision=scan.LegacyBridge||scan.Shared||scan.Guest||scan.Rodion||scan.ExternalNative;
         bool standalone=scan.RuntimeSlot=="winhttp.dll";
         bool requested=planned.Any()||scan.AltPresent||standalone;
         bool blocked=hasOrig&&requested&&collision;
-        bool missing=hasOrig&&requested&&!lvhParked&&(!standalone&&(!scan.Doorstop||!scan.DualProxy||!scan.Bep)||!scan.HostAvailable||originals.Any(x=>onIds.Contains(x.Id)&&DirectOn(x,current)&&!ApprovedNative(x)));
-        var origFiles=installed==null?new List<Record>():installed.Files.Where(r=>NativeTarget(r.Target)).ToList();
-        string origNote=lvhParked?"已临时停用，点下方按钮即可恢复原版 LVH。":lvhOnly?"当前仅使用原版 LVH 启动（BepInEx 已暂停，随时可在左侧卡片切回双开）。":standalone&&!blocked&&!scan.OriginalFailed?(scan.OriginalLoaded?"独立运行中，拖入兼容 BepInEx 前置即可自动切换双开。":"独立宿主已安装，拖入兼容 BepInEx 前置即可自动切换双开。"):!hasOrig?"拖入含原版 LVH 的模组包或 DLL 并启用后自动部署":blocked?"请先停用旧桥或移开游戏里原有的原生文件":missing?"请核对前置、共享宿主和插件信任状态":
-            scan.OriginalNote!=""?scan.OriginalNote:planned.Any()?"部署时自动装入宿主":"启用原生组件后自动部署";
+        bool missing=hasOrig&&requested&&!lvhParked&&(!CanUseHost(scan)||!scan.HostAvailable||originals.Any(x=>onIds.Contains(x.Id)&&DirectOn(x,current)&&!ApprovedNative(x)));
+        var origFiles=installed==null?new List<Record>():installed.Files.Where(r=>r.Target==Entry||NativeTarget(r.Target)).ToList();
         bool lvhActive=scan.OriginalLoaded&&!scan.OriginalFailed;
-        string origMeta=lvhParked?"宿主组件与 VisualPlugins 已保留":lvhOnly?"宿主组件：独立入口（可一键切回双开）":standalone?"宿主组件：已安装（独立入口）":scan.AltPresent?"宿主组件：已安装（独立核验）":scan.HostAvailable?"宿主组件：已就绪（部署时自动装入）":"宿主组件：未安装";
+        string origNote=lvhParked?"宿主与插件已保留，可随时恢复。":blocked?"请先核对旧桥与外部插件。":missing?"请核对宿主与插件信任状态。":
+            scan.OriginalFailed?scan.OriginalNote:scan.LvhStatus!=""?scan.LvhNote:standalone?"可独立运行，无需安装 BepInEx。":scan.OriginalNote!=""?scan.OriginalNote:"部署时按需安装共享宿主。";
+        string origMeta=lvhParked?"入口已暂停":(scan.LvhProvider!=""?"宿主 · "+scan.LvhProvider:standalone?"独立入口":scan.AltPresent?"双开入口":"按需安装")+
+            (scan.LvhStatus!=""?"  /  "+scan.LvhStatus:"");
         if(hasOrig)list.Add(new LoaderImpact{
-            Key="original",Name="原版 LVH",Role=standalone?"独立宿主":"链式宿主",
-            State=lvhParked?"installed":!hasOrig?"unused":blocked||scan.OriginalFailed?"failed":missing?"missing":lvhActive?(standalone||!bepActive?"active":"assist"):scan.AltPresent||standalone?"installed":"unused",
-            StateLabel=lvhParked?"已暂停":!hasOrig?"未使用":blocked?"入口冲突":scan.OriginalFailed?"核验失败":missing?"缺少前置":scan.OriginalPartial?"部分可用":lvhActive?(standalone||!bepActive?"已初始化":"协助中"):standalone?"已安装":scan.AltPresent?"待核对":"未部署",
-            Summary=origNote,SubMeta=origMeta,DetailText=origNote+"\n\nDoorstop 4.6.0 → winhttp_alt.dll → VisualPlugins\n模组自带的共享宿主随最后一个插件撤回。单独安装或从原入口接入的宿主保留，由加载器页管理。\n\nLimbusVisualHost.log 只说明加载是否完成，战斗效果请进游戏确认。",
+            Key="original",Name="原版 LVH",Role=standalone||!scan.Doorstop?"独立宿主":"链式宿主",
+            State=lvhParked?"installed":!hasOrig?"unused":blocked||scan.OriginalFailed||scan.LvhStatus=="不兼容"?"failed":missing?"missing":lvhActive?(standalone||!bepActive?"active":"assist"):scan.AltPresent||standalone?"installed":"unused",
+            StateLabel=lvhParked?"已暂停":!hasOrig?"未使用":blocked?"入口冲突":scan.LvhStatus=="不兼容"?"不兼容":scan.OriginalFailed?"核验失败":missing?"缺少前置":scan.OriginalPartial?"部分可用":lvhActive?(standalone||!bepActive?"已初始化":"协助中"):standalone?"已安装":scan.AltPresent?"待核对":"未部署",
+            Summary=origNote,SubMeta=origMeta,DetailText=origNote+"\n\n"+(standalone||!scan.Doorstop?"winhttp.dll → VisualPlugins":"Doorstop → winhttp_alt.dll → VisualPlugins")+"\n模组自带的共享宿主随最后一个插件撤回。单独安装或从原入口接入的宿主保留，由加载器页管理。\n\nLimbusVisualHost.log 只说明加载是否完成，战斗效果请进游戏确认。",
             FolderPath=String.IsNullOrEmpty(Game)?"":GP("VisualPlugins"),FileCount=origFiles.Count,
-            Bytes=origFiles.Sum(r=>originals.Where(m=>m.Id==r.Id).SelectMany(m=>m.Parts).Where(t=>t.Target==r.Target).Sum(t=>t.Size)),
-            LastSession=scan.OriginalTime,Ownership=scan.RuntimeSlot!=""?"LMM 安装":scan.ExternalNative?"游戏里原有":origFiles.Any()?"LMM 托管":"未部署",IsExternal=scan.ExternalNative,
-            CanOpenFolder=scan.AltPresent,HasLog=true,CurrentUsers=deployed,PlannedUsers=planned,
+            Bytes=origFiles.Sum(r=>originals.Where(m=>m.Id==r.Id).SelectMany(m=>m.Parts).Where(t=>t.Target==(r.Target==Entry?Alt:r.Target)).Sum(t=>t.Size)),
+            LastSession=scan.OriginalTime,Ownership=scan.ExternalState?"原安装器 · 只读":scan.ManagedHost?"LMM 托管":scan.RuntimeSlot!=""?"LMM 安装":scan.ExternalNative?"游戏里原有":origFiles.Any()?"LMM 托管":"未部署",IsExternal=scan.ExternalNative,
+            CanOpenFolder=scan.AltPresent||standalone,HasLog=true,CurrentUsers=deployed,PlannedUsers=planned,
             AffectedFeatures=scan.NativeStates.Select(k=>k.Key+" · "+ModuleStateLabel(k.Value)).ToList()
         });
         bool shPresent=scan.Shared;
