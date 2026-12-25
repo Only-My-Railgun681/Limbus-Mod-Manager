@@ -300,15 +300,15 @@ partial class Desktop {
     overlay.Visibility=Visibility.Visible;
    }
   };
-  win.PreviewDragOver+=(o,e)=>{bool ok=e.Data.GetDataPresent(DataFormats.FileDrop)&&!busy;showDrop(ok,ok?e.Data.GetData(DataFormats.FileDrop) as string[]:null);e.Effects=ok?DragDropEffects.Copy:DragDropEffects.None;e.Handled=true;};
+  win.PreviewDragOver+=(o,e)=>{bool ok=m!=null&&e.Data.GetDataPresent(DataFormats.FileDrop)&&!busy;showDrop(ok,ok?e.Data.GetData(DataFormats.FileDrop) as string[]:null);e.Effects=ok?DragDropEffects.Copy:DragDropEffects.None;e.Handled=true;};
   win.DragLeave+=delegate{showDrop(false,null);};
-  win.PreviewDrop+=(o,e)=>{showDrop(false,null);Import(e.Data.GetData(DataFormats.FileDrop) as string[]);e.Handled=true;};
+  win.PreviewDrop+=(o,e)=>{showDrop(false,null);if(m!=null&&!busy)Import(e.Data.GetData(DataFormats.FileDrop) as string[]);e.Handled=true;};
   if(!preview){
    var area=SystemParameters.WorkArea;
    win.MinWidth=Math.Min(win.MinWidth,area.Width-12);win.MinHeight=Math.Min(win.MinHeight,area.Height-12);
    bool restored=false;
    try{
-    string home=Fs.Full(Environment.GetEnvironmentVariable("LMM_HOME")??Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"LimbusModManager",".lmm"));
+    string home=StorageRoot.Resolve(Manager.ConfiguredHome(),"管理器数据目录");
     var saved=Fs.Load<Preferences>(Fs.At(home,"desktop.json"));
     if(saved!=null&&saved.Width>=win.MinWidth&&saved.Height>=win.MinHeight){
      win.Width=Math.Min(saved.Width,area.Width-12);

@@ -152,9 +152,11 @@ public static class Fs {
         return f;
     }
     public static void DeleteTree(string dir){
+        Safe(dir);
         if(!Directory.Exists(Io(dir)))return;
         foreach(var raw in Directory.GetFileSystemEntries(Io(dir))){
             string path=Plain(raw);
+            Safe(path);
             if(Directory.Exists(Io(path)))DeleteTree(path);
             else File.Delete(Io(path));
         }
@@ -234,7 +236,7 @@ public partial class Manager {
     public readonly string Home;
     readonly bool standardHome;
     public Store Db;public Receipt Installed;
-    public string Game {get{return Db.Game;}} public string Cache {get{return Db.Cache;}}
+    public string Game {get{return gameRoot;}} public string Cache {get{return cacheRoot;}}
     public string FileAt(string p){return Fs.At(Home,p);}
     public string GP(string p){return Fs.At(Game,p);}
     public static string FindGame(){
@@ -251,20 +253,19 @@ public partial class Manager {
         }
         return "";
     }
-    public Manager(string home=null,string game=null,string cache=null){
+    public Manager(string home=null,string game=null,string cache=null):this(home,game,cache,null){}
+    Manager(string home,string game,string cache,StorageDraft draft){
         standardHome=home==null&&Environment.GetEnvironmentVariable("LMM_HOME")==null;
-        Home=Fs.Full(home??Environment.GetEnvironmentVariable("LMM_HOME")??Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"LimbusModManager",".lmm"));
-        Db=Fs.Load<Store>(FileAt("library.json"));Installed=Fs.Load<Receipt>(FileAt("receipt.json"));
-        if(game!=null)Db.Game=Fs.Full(game);
-        if(cache!=null)Db.Cache=Fs.Full(cache);
-        if(Db.Game=="")Db.Game=FindGame();
-        if(Db.Cache=="")Db.Cache=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile),@"AppData\LocalLow\Unity\ProjectMoon_LimbusCompany");
-        if(Db.Libraries.Count==0)Db.Libraries.Add(home!=null||Environment.GetEnvironmentVariable("LMM_HOME")!=null?Home+".mods":DefaultLibrary(Db.Game));
-        CheckRoots(Db.Game,Db.Cache);
-        if(!File.Exists(FileAt("trash-pending.json")))ReadAdoptions();
-        foreach(var p in Db.Profiles){foreach(var id in p.On)Include(p,id);if(p.Order.Count==0) p.Order.AddRange(Db.Items.Select(x=>x.Id));}
+        Home=StorageRoot.Resolve(ConfiguredHome(home),"管理器数据目录",storeLinks);
         revision=Fs.Actual(FileAt("library.json"));
         receiptRevision=Fs.Actual(FileAt("receipt.json"));
+        Db=Fs.Load<Store>(FileAt("library.json"));Installed=Fs.Load<Receipt>(FileAt("receipt.json"));
+        if(game!=null)Db.Game=game;
+        if(cache!=null)Db.Cache=cache;
+        Defaults(Db,Home,standardHome);
+        BindRoots(draft);
+        if(!File.Exists(FileAt("trash-pending.json")))ReadAdoptions();
+        foreach(var p in Db.Profiles){foreach(var id in p.On)Include(p,id);if(p.Order.Count==0) p.Order.AddRange(Db.Items.Select(x=>x.Id));}
         foreach(var m in Db.Items){
             if(m.Warnings.Remove("LCJE 文本须单独处理，LMM 不修改汉化表"))
                 m.Note="旧库 LCJE 仅供对照。再次拖入原包，选择「原位更新」可取得已核对版本的汉化开关。"+m.Note;
@@ -288,13 +289,20 @@ public partial class Manager {
         return null;
     }
     string revision,receiptRevision;
-    void CheckRoots(string g,string c){
-        foreach(string root in Db.Libraries)LibrarySafe(root,g,c);
+    void CheckRoots(string g,string c,List<string> libs,List<string> links){
+        CheckEntrances(g,c,libs,links);
+        for(int i=0;i<libs.Count;i++){
+            string root=libs[i];LibrarySafe(root,g,c);
+            Fs.Need(!libs.Take(i).Any(x=>Fs.Eq.Equals(x,root)||Fs.Under(x,root)||Fs.Under(root,x)),"模组库不能重复或互相嵌套");
+        }
         foreach(string dir in new[]{g,c}.Where(x=>!String.IsNullOrEmpty(x))){
             Fs.Need(!Fs.Under(Home,dir)&&!Fs.Under(dir,Home)&&!Fs.Eq.Equals(dir,Home),"仓库必须与游戏和缓存分开");}
         if(!String.IsNullOrEmpty(g))Fs.Need(!Fs.Eq.Equals(g,c)&&!Fs.Under(c,g)&&!Fs.Under(g,c),"缓存与游戏目录不能重叠");
     }
     IDisposable Lock(){
+        Fs.Need((Game==""||Fs.Eq.Equals(Game,StorageRoot.Resolve(Db.Game,"游戏目录")))&&
+            Fs.Eq.Equals(Cache,StorageRoot.Resolve(Db.Cache,"Unity 缓存")),"存储位置已更改，请刷新后重试。");
+        foreach(var lib in Db.Libraries)Fs.Safe(lib);
         Fs.Safe(Home);Directory.CreateDirectory(Home);
         var p=FileAt("manager.lock");
         var f=File.Open(p,FileMode.OpenOrCreate,FileAccess.ReadWrite,FileShare.None);
@@ -307,13 +315,19 @@ public partial class Manager {
     }
     public void Paths(string g,string c){
         using(Lock()){
-            g=Fs.Full(g); c=Fs.Full(c);CheckRoots(g,c);
+            string selectedGame=g,selectedCache=c;
+            var links=new List<string>();
+            g=StorageRoot.Resolve(g,"游戏目录",links);c=StorageRoot.Resolve(c,"Unity 缓存",links);
+            var libs=new List<string>(Db.Libraries);
+            if(standardHome&&Db.Items.Count==0&&libs.Count==1&&Fs.Eq.Equals(libs[0],DefaultLibrary(Game)))
+                libs[0]=StorageRoot.Resolve(DefaultLibrary(g),"模组库",links);
+            CheckRoots(g,c,libs,links);
             Fs.Need(Fs.Eq.Equals(Game,g)||LoadRuntime().Files.Count==0,"请先卸载托管前置再切换游戏目录");
             Fs.Need(!Db.Items.Any(x=>x.Adopted)||(Fs.Eq.Equals(Game,g)&&Fs.Eq.Equals(Cache,c)),"接管已绑定安装目录");
             Fs.Need(File.Exists(Fs.At(g,"LimbusCompany.exe"))&&Directory.Exists(c),"请选择有效的游戏和缓存目录");
             Fs.Need(Installed.Files.Count==0||(Fs.Eq.Equals(Installed.Game,g)&&Fs.Eq.Equals(Installed.Cache,c)),"请先恢复已托管的文件");
-            if(standardHome&&Db.Items.Count==0&&Db.Libraries.Count==1&&Fs.Eq.Equals(Db.Libraries[0],DefaultLibrary(Game)))Db.Libraries[0]=DefaultLibrary(g);
-            Db.Game=g; Db.Cache=c;Persist();
+            Db.Libraries=libs;gameLinks=links;
+            Db.Game=Fs.Full(selectedGame); Db.Cache=Fs.Full(selectedCache);gameRoot=g;cacheRoot=c;Persist();
         }
     }
     public void ProfileOp(string op,string name){

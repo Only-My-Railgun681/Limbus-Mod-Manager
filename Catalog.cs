@@ -57,8 +57,10 @@ public partial class Manager {
     }
     public void Library(string op,string path){
         using(Lock()){
-            path=Fs.Full(path); LibrarySafe(path,Game,Cache);
+            var entries=new List<string>();
+            path=StorageRoot.Resolve(path,"模组库",entries); LibrarySafe(path,Game,Cache);
             var libs=Db.Libraries;
+            CheckEntrances(Game,Cache,libs.Concat(new[]{path}),gameLinks.Concat(entries));
             Fs.Need(!libs.Any(x=>Fs.Under(x,path)||Fs.Under(path,x)),"库路径不可嵌套");
             if(op=="remove"){
                 Fs.Need(libs.Count>1&&!Db.Items.Any(x=>Fs.Under(x.Location,path)),"库中仍有模组，或这是唯一的库");

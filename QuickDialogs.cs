@@ -91,7 +91,7 @@ partial class Desktop {
  int LaunchPrompt(Plan p,int logical,bool dirty,string steamDir){
   bool clash=p.Conflicts.Any(),cache=!clash&&p.CacheDifferences.Any();
   bool pending=clash||cache||dirty||p.Changes.Any();
-  bool different=!String.IsNullOrEmpty(steamDir)&&!Fs.Eq.Equals(m.Game,steamDir);
+  bool different=!String.IsNullOrEmpty(steamDir)&&!Fs.Eq.Equals(m.Game,StorageRoot.Resolve(steamDir,"Steam 游戏目录"));
   if(!pending&&!different)return 1;
   bool canResolve=clash&&p.Decisions.Any(d=>d.Blocks);
   string primary=clash?(canResolve?"查看冲突":"仅启动"):pending?"部署并启动":"继续启动";

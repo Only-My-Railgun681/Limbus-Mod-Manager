@@ -17,7 +17,8 @@ $script:result=@()
 $common=@('/r:System.Drawing.dll','/r:Microsoft.VisualBasic.dll','/r:System.Web.Extensions.dll','/r:System.IO.Compression.dll','/r:System.IO.Compression.FileSystem.dll')
 $core=@("Model.cs","Runtime.cs","LoaderSwitch.cs","Organizer.cs","Archives.cs","Import.cs","Loose.cs","Covers.cs","Textures.cs","Identities.cs","Health.cs","Trace.cs","SplitPacks.cs","UnitySinner.cs","NativeScan.cs","Original.cs","Community.cs","KiliusText.cs","MergeText.cs","ReviewedText.cs","Merge.cs","MergeBank.cs","VoiceAudit.cs","VoiceReader.cs","ContentAudit.cs","NativeImport.cs","OriginalLog.cs","PluginMetadata.cs","ManagedOptions.cs","Scan.cs","Deploy.cs","Catalog.cs","Rules.cs","Control.cs","LoaderModel.cs","Version.cs")
 $desktop=@("Ui.cs","RuntimeUi.cs","QuickDialogs.cs","AudioPicker.cs","IdentityView.cs","HealthUi.cs","Desk.cs","Inspector.cs","ContentWindow.cs","Receipts.cs","Stations.cs","Browser.cs","Details.cs","Gesture.cs","Queue.cs","Picker.cs","Capture.cs","LibraryView.cs","Actions.cs","Workspace.cs","Shell.cs","Dossier.cs","Workbench.cs","Panels.cs","Inspection.cs","LoaderUi.cs")
-$core+="LoaderCheck.cs"
+$core+=@("LoaderCheck.cs","StorageRoots.cs")
+$desktop+="StorageRecovery.cs"
 $catalog='/resource:catalog.json,Lmm.catalog.json'
 if(!$SingleFile){
     Copy-Item -Force -Recurse ./adapters ./bin/

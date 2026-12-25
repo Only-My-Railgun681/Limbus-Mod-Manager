@@ -65,7 +65,7 @@ partial class Desktop {
   if(resize==null){
    resize=new DispatcherTimer{Interval=TimeSpan.FromMilliseconds(120)};
    resize.Tick+=delegate{
-    resize.Stop();if(busy||!win.IsLoaded)return;
+    resize.Stop();if(busy||m==null||!win.IsLoaded)return;
     if(PopupOpen)PaintPopup();
     if(lastCompact!=compact||lastLow!=low||lastBand!=Band())Show(tab);
     else if(tab==0&&right!=null&&view==0){RenderRows();Reveal();}

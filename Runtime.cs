@@ -170,6 +170,7 @@ public partial class Manager {
 
     RuntimeReceipt LoadRuntime(){
         var r=Fs.Load<RuntimeReceipt>(FileAt(RuntimeFile));
+        r.Game=GameBinding(r.Game);
         VerifyRuntime(r);return r;
     }
     void VerifyRuntime(RuntimeReceipt r){

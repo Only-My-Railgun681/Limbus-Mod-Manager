@@ -209,11 +209,15 @@ public partial class Manager {
         if(!String.IsNullOrEmpty(Cache)&&Directory.Exists(Cache)){
             Fs.Safe(Cache);
             foreach(var id in Directory.GetDirectories(Cache)){
-                if(!Regex.IsMatch(Path.GetFileName(id),"^[a-f0-9]{32}$",RegexOptions.IgnoreCase)||(File.GetAttributes(id)&FileAttributes.ReparsePoint)!=0)continue;
+                if((File.GetAttributes(id)&FileAttributes.ReparsePoint)!=0)Fs.Safe(id);
+                if(!Regex.IsMatch(Path.GetFileName(id),"^[a-f0-9]{32}$",RegexOptions.IgnoreCase))continue;
                 foreach(var d in Directory.GetDirectories(id)){
-                    if((File.GetAttributes(d)&FileAttributes.ReparsePoint)!=0)continue;
+                    if((File.GetAttributes(d)&FileAttributes.ReparsePoint)!=0)Fs.Safe(d);
                     string code=Path.GetFileName(id)+"/"+Path.GetFileName(d)+"/__data";
-                    if(!File.Exists(Path.Combine(d,"__data"))||!CacheKey(code))continue;
+                    if(!CacheKey(code))continue;
+                    string data=Path.Combine(d,"__data");
+                    if(!File.Exists(data))continue;
+                    if((File.GetAttributes(data)&FileAttributes.ReparsePoint)!=0)Fs.Safe(data);
                     a.CacheEntries++;
                     if(Installed.Files.Any(f=>Fs.Eq.Equals(f.Target,"cache/"+code))||a.External.Any(m=>m.Claims.Contains("cache/"+code,Fs.Eq)))continue;
                     string original;

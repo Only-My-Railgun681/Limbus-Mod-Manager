@@ -60,10 +60,10 @@ partial class Desktop {
    past.Clear();future.Clear();lookup.Clear();previews.Clear();chosen.Clear();rowPool.Clear();
    var item=focus==""?null:all.FirstOrDefault(x=>x.Id==focus);
    if(item!=null)FocusMod(item);else Show(tab);
-  }catch(Exception e){error=e;page.Children.Clear();status.Children.Clear();status.Children.Add(T("读取失败，按 F5 重试",14,Bad));}
+  }catch(Exception e){StorageRecovery(error??e);return;}
   finally{Freeze(false);}
   if(error==null){LoadCovers();LoadIdentities();if(completed!=null)completed();}
-  if(error!=null){Report(error);if(status.Children.Count==1&&page.Children.Count==0){footer.Children.Clear();side.Children.Clear();nav.Children.Clear();Find<StackPanel>("Tabs").Children.Clear();}}
+  if(error!=null)Report(error);
  }
  void ShowBlockers(Plan p){
   if(p.Decisions.Any(d=>d.Blocks)){

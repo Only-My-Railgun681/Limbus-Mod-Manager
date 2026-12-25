@@ -230,6 +230,9 @@ public partial class Manager {
         using(var z=ZipFile.Open(input,ZipArchiveMode.Read,Encoding.GetEncoding(936))){
             Fs.Need(z.Entries.Count<=6000,"压缩包条目过多");
             foreach(var entry in z.Entries){
+                int kind=(entry.ExternalAttributes>>16)&0xf000;
+                Fs.Need((kind==0||kind==0x4000||kind==0x8000)&&(entry.ExternalAttributes&(int)FileAttributes.ReparsePoint)==0,
+                    "ZIP 含链接或特殊文件，请只导入普通文件。");
                 var name=entry.FullName.Replace('\\','/');if(name.EndsWith("/")){Fs.Rel(name.TrimEnd('/'));continue;}
                 var path=Fs.At(temp,name);
                 Fs.Need(entry.Length<=1073741824&&(bytes+=entry.Length)<=2147483648L,"压缩包过大");

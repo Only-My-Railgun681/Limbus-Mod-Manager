@@ -38,7 +38,7 @@ public partial class Manager {
  public void SaveDraft(Revision r){
   using(Lock()){
    Fs.Need(!File.Exists(FileAt("pending.json")) && Db.Selected==r.Profile.Name,"事务待恢复或方案已改变");
-   var draft=new Store{Game=Game,Cache=Cache,Selected=Db.Selected,Items=Db.Items,Libraries=Db.Libraries,Layout=r.Layout,Profiles=Db.Profiles.Select(p=>p.Name==r.Profile.Name?r.Profile:p).ToList()};
+   var draft=new Store{Game=Db.Game,Cache=Db.Cache,Selected=Db.Selected,Items=Db.Items,Libraries=Db.Libraries,Layout=r.Layout,Profiles=Db.Profiles.Select(p=>p.Name==r.Profile.Name?r.Profile:p).ToList()};
    Fs.Save(FileAt("library.json"),draft);revision=Fs.Actual(FileAt("library.json"));
   }
  }

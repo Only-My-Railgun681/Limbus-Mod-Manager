@@ -1,16 +1,16 @@
 # LMM · Limbus Mod Manager
 
-## [下载 LimbusModManager.exe · v0.3.1](https://github.com/Only-My-Railgun681/Limbus-Mod-Manager/releases/download/v0.3.1/LimbusModManager.exe)
+## [下载 LimbusModManager.exe · v0.3.2](https://github.com/Only-My-Railgun681/Limbus-Mod-Manager/releases/download/v0.3.2/LimbusModManager.exe)
 
 **Windows 10/11 64 位，下载这一个文件，双击即可。** 系统一般已自带运行环境。只有旧系统提示缺失时，才需要安装 [.NET Framework 4.8 运行时](https://dotnet.microsoft.com/download/dotnet-framework/net48)。
 
 LMM 是《边狱公司》的模组管理器。可以管理本地模组、查看冲突和备份，分别核对 BepInEx 和原版 LVH 的加载情况。
 
-[版本说明](https://github.com/Only-My-Railgun681/Limbus-Mod-Manager/releases/tag/v0.3.1) · [SHA-256 校验文件](https://github.com/Only-My-Railgun681/Limbus-Mod-Manager/releases/download/v0.3.1/LimbusModManager.exe.sha256) · [反馈问题](https://github.com/Only-My-Railgun681/Limbus-Mod-Manager/issues)
+[版本说明](https://github.com/Only-My-Railgun681/Limbus-Mod-Manager/releases/tag/v0.3.2) · [SHA-256 校验文件](https://github.com/Only-My-Railgun681/Limbus-Mod-Manager/releases/download/v0.3.2/LimbusModManager.exe.sha256) · [反馈问题](https://github.com/Only-My-Railgun681/Limbus-Mod-Manager/issues)
 
-SHA-256 `ea7a0cba64e8f55d66a7c5200d95e478db932a3ec5b7d74b69266067a1cce5ec`
+SHA-256 `29211961f4ce8bc7b9a8f0b9ca62be88ec04c9842313f653713ab5e82f5acce6`
 
-> **12 月 24 日游戏更新提示**　Steam Build 27565855 上，实测 BepInEx 793 未能正常启动。v0.3.1 修正了管理器对旧日志的误判，无法修复加载器本身。若看到「暂不兼容」，请勿反复重装或删除缓存。可先用独立皮肤，或按「加载器」页的实际记录核对原版 LVH。
+> **12 月 24 日游戏更新提示**　Steam Build 27565855 上，实测 BepInEx 793 未能正常启动。v0.3.1 修正了管理器对旧日志的误判，无法修复加载器本身；v0.3.2 新增支持迁移后的游戏与 Unity 缓存目录，并提供断链恢复页。若看到「暂不兼容」，请勿反复重装或删除缓存。可先用独立皮肤，或按「加载器」页的实际记录核对原版 LVH。
 
 > **仅限非商业用途，源码可见。** 可以免费使用、学习、研究、修改及免费分享。严禁任何形式的商用、倒卖、付费搬运或二次打包收费。修改或转载须保留版权声明、[完整许可](LICENSE)与联合署名 **Only.My.Railgun × Antigravity × Codex**。
 >

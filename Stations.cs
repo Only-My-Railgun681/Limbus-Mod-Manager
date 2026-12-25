@@ -236,7 +236,7 @@ partial class Desktop {
    var path=detect?Manager.FindGame():Folder();if(path==null)return;
    if(path==""){Notice("未找到游戏","未在 Steam 库中找到 Limbus Company，请手动选择目录。",Gold);return;}
    if(!Confirm("使用以下"+(game?"游戏目录":"缓存目录")+"？\n\n"+DisplayPath(path)+"\n\n仅更新管理器路径，不移动文件。"))return;
-   Work("复核路径…",()=>{m.Paths(game?path:m.Game,game?m.Cache:path);return "路径已保存";});
+   Work("复核路径…",()=>{m.Paths(game?path:m.Db.Game,game?m.Db.Cache:path);return "路径已保存";});
   });
  }
  static string Capacity(long n){return n>=1073741824?(n/1073741824.0).ToString("0.0")+" GB":Fs.Size(n);}
@@ -248,7 +248,11 @@ partial class Desktop {
    var path=game?m.Game:m.Cache;var row=GridOf(0,-1);var label=new StackPanel();var tools=H();
    bool ok=game?scan.GameReady:Directory.Exists(m.Cache);
    label.Children.Add(H(T(game?"游戏目录":"Unity 缓存",15,Light,true),Gap(T(!ok?"● 未就绪":game?"● 已识别 Limbus Company":"● "+scan.CacheEntries+" 份缓存 · "+scan.UnknownCache+" 份非 LMM 托管（含本体）",12,ok?Blue:Gold),12)));
-   label.Children.Add(Gap(OneLine(path==""?"尚未选择":path,Muted),0,3,12));
+   string selectedPath=game?m.Db.Game:m.Db.Cache;
+   if(path!=""&&!Fs.Eq.Equals(selectedPath,path)){
+    var actual=Para("已自动识别迁移目录 · "+path,Blue);actual.ToolTip="原路径  "+selectedPath;
+    label.Children.Add(Gap(actual,0,3,12));
+   }else label.Children.Add(Gap(OneLine(path==""?"尚未选择":path,Muted),0,3,12));
    tools.Children.Add(SmallAction("更改…",()=>PathChoice(game,false)));
    if(game)tools.Children.Add(Gap(SmallAction("自动识别",()=>PathChoice(true,true)),8));
    tools.Children.Add(Gap(SmallAction("打开文件夹",()=>OpenDir(path)),8));At(row,0,label);At(row,1,tools);
@@ -351,7 +355,7 @@ partial class Desktop {
   }
   LogViewer(d,settings,false);
   if(settings){
-   d.Children.Add(Gap(Line(),0,16,0,13));var brand=GridOf(0,-1);At(brand,0,T("关于   /   Limbus Mod Manager",16,Light,true));At(brand,1,T("v0.3.1  C-Edition",14,Blue,true,Mono));d.Children.Add(brand);
+   d.Children.Add(Gap(Line(),0,16,0,13));var brand=GridOf(0,-1);At(brand,0,T("关于   /   Limbus Mod Manager",16,Light,true));At(brand,1,T("v0.3.2  C-Edition",14,Blue,true,Mono));d.Children.Add(brand);
    var credit=GridOf(0,-1);
    At(credit,0,T("联合创作｜"+Credit,14,Light));
    At(credit,1,SmallAction("使用许可",LicenseInfo));

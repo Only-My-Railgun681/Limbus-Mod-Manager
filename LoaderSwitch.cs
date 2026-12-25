@@ -11,7 +11,9 @@ public class LoaderPark {
 public partial class Manager {
     const string ParkFile="loader-park.json";
     LoaderPark LoadPark(){
-        return File.Exists(FileAt(ParkFile))?Fs.Load<LoaderPark>(FileAt(ParkFile)):null;
+        var park=File.Exists(FileAt(ParkFile))?Fs.Load<LoaderPark>(FileAt(ParkFile)):null;
+        if(park!=null)park.Game=GameBinding(park.Game);
+        return park;
     }
     internal void ScanPark(Audit a){
         if(!File.Exists(FileAt(ParkFile)))return;
