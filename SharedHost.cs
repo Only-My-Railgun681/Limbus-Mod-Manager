@@ -78,7 +78,7 @@ public partial class Manager {
         var plan=new HostPlan();
         var active=items.Where(m=>profile.On.Contains(m.Id)&&DirectOn(m,profile)).ToList();
         foreach(var m in active.Where(x=>x.Package!=null))
-            foreach(var b in m.Package.bundled_plugins.Where(t=>On(profile,m,"lvh-"+t.id)))
+            foreach(var b in m.Package.bundled_plugins.Where(t=>Selected(m,profile,t.files[0].target)))
                 plan.Requested.Add(new Candidate{Owner=m,Spec=b});
         var claims=new Dictionary<string,string>();
         foreach(var b in a.ExternalModules)foreach(var key in b.claims??NoNames)claims[key]=b.id;

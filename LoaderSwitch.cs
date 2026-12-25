@@ -128,7 +128,10 @@ public partial class Manager {
                 }else{
                     Fs.Need(Fs.Digest(park.DoorHash),"未记录可恢复的 BepInEx 入口");
                     needBlob(Entry,park.DoorHash,null);
-                    if(park.HadAlt)needBlob(Alt,park.AltHash,null);
+                    if(park.HadAlt){
+                        Fs.Need(SavedDoor(park.DoorHash),"备份入口不支持双开，已保留当前加载器");
+                        needBlob(Alt,park.AltHash,null);
+                    }
                     if(park.HadAlt)steps.Add(new Step{Target=Alt,Before=null,After=park.AltHash});
                     steps.Add(new Step{Target=Entry,Before=cur,After=park.DoorHash});
                     afterPark=null;
@@ -141,7 +144,10 @@ public partial class Manager {
                 if(mode=="bep"){
                     Fs.Need(Fs.Digest(park.DoorHash),"未记录可恢复的 BepInEx 入口");
                     needBlob(Entry,park.DoorHash,null);
-                    if(park.HadAlt)needBlob(Alt,park.AltHash,null);
+                    if(park.HadAlt){
+                        Fs.Need(SavedDoor(park.DoorHash),"备份入口不支持双开，已保留当前加载器");
+                        needBlob(Alt,park.AltHash,null);
+                    }
                     if(park.HadAlt)steps.Add(new Step{Target=Alt,Before=null,After=park.AltHash});
                     steps.Add(new Step{Target=Entry,Before=null,After=park.DoorHash});
                     afterPark=null;

@@ -154,8 +154,8 @@ public partial class Manager {
     }
     public static bool VoiceBank(Part p){return p.Target.StartsWith(Desktop)&&p.Target.EndsWith(".assets.bank",StringComparison.OrdinalIgnoreCase);}
     string SourceBank(Part p){
-        string pin;
-        Fs.Need(Stock.TryGetValue(p.Target,out pin)&&p.Original==pin,"未登记的语音库版本");
+        string pin=p.Original;
+        Fs.Need(BankTarget(p.Target)&&Fs.Digest(pin),"语音库原件不完整");
         var original=Blob(pin);
         if(Fs.Actual(original)==pin)return original;
         string live=GP(p.Target);
@@ -219,7 +219,7 @@ public partial class Manager {
         }
         return list;
     }
-    VoiceReader Decoder(){return new VoiceReader(GP("LimbusCompany_Data/Plugins/x86_64/fmodstudio.dll"));}
+    VoiceReader Decoder(){return new VoiceReader(this);}
     void CompareShared(Mod mod,Part part,string path,List<Clip> source,Dictionary<int,Recording> table,VoiceReader decoder,BankReport report){
         var changed=table.Values.Where(t=>t.LengthChange).ToDictionary(z=>z.OldIndex);
         foreach(var other in Db.Items.Where(x=>x.Id!=mod.Id&&!x.Blocked)){

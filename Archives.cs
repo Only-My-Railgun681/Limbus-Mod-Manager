@@ -7,6 +7,42 @@ using System.Collections.Generic;
 using System.Threading;
 namespace Lmm {
 public partial class Manager {
+ // .NET handles the UTF-8 flag. For unflagged legacy entries, decode per name,
+ // accepting only exact byte round trips. GBK is the fallback for ambiguous Han text.
+ sealed class ArchiveNames:UTF8Encoding {
+  static readonly Encoding Strict=new UTF8Encoding(false,true);
+  public ArchiveNames():base(false,true){}
+  public override char[] GetChars(byte[] bytes,int index,int count){return GetString(bytes,index,count).ToCharArray();}
+  public override int GetCharCount(byte[] bytes,int index,int count){return GetString(bytes,index,count).Length;}
+  public override int GetChars(byte[] bytes,int index,int count,char[] chars,int start){
+   string value=GetString(bytes,index,count);value.CopyTo(0,chars,start,value.Length);return value.Length;
+  }
+  public override string GetString(byte[] bytes,int index,int count){
+   try{return Strict.GetString(bytes,index,count);}
+   catch(DecoderFallbackException){}
+   string best=null;int high=Int32.MinValue;
+   foreach(int cp in new[]{936,932,949}){
+    try{
+     var encoding=Encoding.GetEncoding(cp,EncoderFallback.ExceptionFallback,DecoderFallback.ExceptionFallback);
+     string s=encoding.GetString(bytes,index,count);
+     if(!encoding.GetBytes(s).SequenceEqual(bytes.Skip(index).Take(count)))continue;
+     int score=cp==936?6:0;
+     foreach(char ch in s){
+      if(ch>='\uac00'&&ch<='\ud7a3')score+="테스트모드스킨음성설정폴더파일한글".Contains(ch)?9:3;
+      if(ch>='\u3041'&&ch<='\u30ff')score+=6;
+      if(ch>='\uff61'&&ch<='\uff9f')score-=3;
+      if(ch>='\ue000'&&ch<='\uf8ff')score-=8;
+      if("语音战斗模组边狱皮肤技能安装汉化测试文件夹配置替换角色目录原版辛克莱贴图更新第弹包下载补丁插件".Contains(ch))score+=6;
+     }
+     if(score>high){best=s;high=score;}
+    }catch(DecoderFallbackException){}catch(EncoderFallbackException){}
+   }
+   Fs.Need(best!=null,"无法安全识别 ZIP 文件名，请用 UTF-8 重新打包");
+   return best;
+  }
+  public override string GetString(byte[] bytes){return GetString(bytes,0,bytes.Length);}
+ }
+ static readonly Encoding ZipNames=new ArchiveNames();
  // Only stream regular file bytes. No archive entry chooses an output path for tar.
  static void Tar(string archive,string args,Action<Stream> consume){
   var exe=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.System),"tar.exe");
@@ -44,7 +80,7 @@ public partial class Manager {
     while(s.StartsWith("./"))s=s.Substring(2);
     if(s==""&&meta[i].StartsWith("d"))continue;
     string rel=Fs.Rel(s.TrimEnd('/'));
-    Fs.Need(raw.IndexOfAny(new[]{'[',']','\\'})<0&&!raw.StartsWith("-"),"归档含特殊文件名，请用 ZIP");
+    Fs.Need(raw.IndexOf('\\')<0&&!raw.StartsWith("-"),"归档含特殊文件名，请用 ZIP");
     if(meta[i].StartsWith("d"))continue;
     Fs.Need(meta[i].StartsWith("-")&&!allowed.ContainsKey(rel),"归档中有链接、重复文件或特殊设备");
     allowed.Add(rel,raw);
@@ -53,9 +89,11 @@ public partial class Manager {
    foreach(var item in allowed){
     var path=Fs.At(temp,item.Key);Directory.CreateDirectory(Fs.Io(Path.GetDirectoryName(path)));
     using(var output=File.Open(Fs.Io(path),FileMode.CreateNew,FileAccess.Write)){
-     Tar(input,"-xOf @FILE@ -- \""+item.Value+"\"",s=>{
+     // bsdtar treats entry names as globs, including after --.
+     string literal=item.Value.Replace("[",@"\[").Replace("]",@"\]");
+     Tar(input,"-xOf @FILE@ -- \""+literal+"\"",s=>{
       long size=0;var buf=new byte[65536];int n;
-      while((n=s.Read(buf,0,buf.Length))>0){size+=n;total+=n;Fs.Need(size<=536870912&&total<=2147483648L,"解压体积超限");output.Write(buf,0,n);}
+      while((n=s.Read(buf,0,buf.Length))>0){size+=n;total+=n;Fs.Need(size<=1073741824&&total<=2147483648L,"解压体积超限");output.Write(buf,0,n);}
      });
     }
    }

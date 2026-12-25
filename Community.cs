@@ -168,7 +168,7 @@ public partial class Manager {
         bool isIndex=index!=null&&files.ContainsKey(index+"stock")&&files.ContainsKey(index+"v2");
         bool isLei=lei!=null&&files.ContainsKey(lei+"Plugins/lh10512_fx.dll");
         if(!isIndex&&!isLei&&k==null)return false;
-        Fs.Need(m.Digest==""&&(isIndex?1:0)+(isLei?1:0)+(k==null?0:1)==1&&!files.Keys.Any(x=>Has("/"+x,"/Assets/Installation/")),"请分开导入原包");
+        Fs.Need((isIndex?1:0)+(isLei?1:0)+(k==null?0:1)==1,"请分开导入原包");
         if(isIndex){
             Fs.Need(Fs.Sha(files[index+"stock"])==IndexStock&&Fs.Sha(files[index+"v2"])==IndexV2,"食指子辈还原或旧版资源摘要不符");
             m.Kind="Unity";m.Art="cache";m.Name="食指子辈 · 空 10314";m.Version="v3";m.Sinner="堂吉诃德";
@@ -190,7 +190,7 @@ public partial class Manager {
             foreach(string suf in new[]{".bank",".assets.bank"}){
                 string name=bank.Name+suf,key=Desktop+name;
                 string hash=suf==".bank"?"83253a768d7d8aab4485c8bc07863995989134efdae3aaf2d1dd9845b775c338":"1909ff2ad9e844307846e4bd0ac8136267a277b4d9708c10d589c06b652b19f6";
-                Add(m,key,FileOf(files,prefix+name),hash,Stock[key],paths,true);bank.Targets.Add(key);
+                Add(m,key,FileOf(files,prefix+name),hash,BankPin(key),paths,true);bank.Targets.Add(key);
             }
             AddK15Text(m,files,paths,prefix);
             CompleteNative(m);

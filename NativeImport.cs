@@ -11,6 +11,7 @@ public partial class Manager {
     sealed class NativeImage {
         public string Name="";
         public bool Generic,Form,IsHost,WinProxy;
+        public readonly HashSet<string> Exports=new HashSet<string>(StringComparer.Ordinal);
         readonly byte[] data;
         int sections,count;
         int Word(int i){return BitConverter.ToUInt16(data,i);}
@@ -55,17 +56,17 @@ public partial class Manager {
                 int j=Word(ord+2*i);if(j>=funcs)continue;
                 uint target=Dword(entries+j*4);
                 if(target==0)continue;
-                if(label.StartsWith("WinHttp",StringComparison.Ordinal)){winHttp++;continue;}
-                if(label!="LimbusVisualPlugin_Initialize"&&label!="SkillFormSwitch_Initialize")continue;
-                if((target>=rva&&target-rva<bytesInTable)||Offset(target,1,true)<0)continue;
-                if(label=="LimbusVisualPlugin_Initialize")Generic=true;else Form=true;
+                if((target>=rva&&target-rva<bytesInTable)||Offset(target,1,true)<0||!Exports.Add(label))continue;
+                if(label.StartsWith("WinHttp",StringComparison.Ordinal))winHttp++;
+                if(label=="LimbusVisualPlugin_Initialize")Generic=true;
+                if(label=="SkillFormSwitch_Initialize")Form=true;
             }
             WinProxy=winHttp>=40;
             IsHost=WinProxy&&(Encoding.Unicode.GetString(data).IndexOf("VisualPlugins",StringComparison.Ordinal)>=0||Encoding.ASCII.GetString(data).IndexOf("VisualPlugins",StringComparison.Ordinal)>=0);
         }
     }
     static bool ValidHost(string path,string digest){
-        if(!Fs.Digest(digest)||digest==DoorHash||!File.Exists(Fs.Io(path)))return false;
+        if(!Fs.Digest(digest)||!File.Exists(Fs.Io(path)))return false;
         var len=new FileInfo(Fs.Io(path)).Length;
         if(len<4096||len>16777216)return false;
         return new NativeImage(File.ReadAllBytes(Fs.Io(path))).IsHost;
@@ -93,21 +94,21 @@ public partial class Manager {
         option.Targets.Add(target);
     }
     void KeepGenerated(Mod m){
-        foreach(var part in m.Parts.Where(x=>x.Generated)){
-            var bytes=DescriptorBytes(m,part.Target);
+        foreach(var part in m.Parts.Where(x=>x.Generated||x.FieldPatch!=null)){
+            var bytes=part.FieldPatch??DescriptorBytes(m,part.Target);
             Fs.Need(Fs.Hash(bytes)==part.Hash,"LVH 描述文件不匹配");
             var dest=Blob(part.Hash);
             if(!Fs.Exists(dest)){Directory.CreateDirectory(Fs.Io(Path.GetDirectoryName(dest)));Fs.Write(dest,bytes);}
             Fs.Need(Fs.Actual(dest)==part.Hash,"LVH 描述缓存损坏");
         }
     }
-    static bool LooseNative(Mod m,Dictionary<string,string> files,Dictionary<string,string> paths){
-        if(Fs.Eq.Equals(Path.GetExtension(m.Origin),".plugin")||m.Digest!=""||files.Keys.Any(k=>Has("/"+k,"/BepInEx/plugins/")||Has("/"+k,"/LvbGuest/")))return false;
+    static bool LooseNative(Mod m,Dictionary<string,string> files,Dictionary<string,string> paths,bool mixed){
+        if(Fs.Eq.Equals(Path.GetExtension(m.Origin),".plugin")||files.Keys.Any(k=>Has("/"+k,"/BepInEx/plugins/")||Has("/"+k,"/LvbGuest/")))return false;
         var dlls=files.Keys.Where(k=>k.EndsWith(".dll",StringComparison.OrdinalIgnoreCase)).ToArray();
         if(dlls.Length==0)return false;
         var inVisual=dlls.Where(k=>Has("/"+k,"/VisualPlugins/")).ToArray();
         bool explicitTree=inVisual.Length>0;
-        bool legacy=!explicitTree&&files.Keys.Any(k=>k.EndsWith(".plugin",StringComparison.OrdinalIgnoreCase))&&
+        bool legacy=!mixed&&!explicitTree&&dlls.Length==1&&files.Keys.Any(k=>k.EndsWith(".plugin",StringComparison.OrdinalIgnoreCase))&&
             !Fs.Eq.Equals(Path.GetExtension(m.Origin),".dll");
         var modules=new List<Tuple<string,string,string>>();
         var handled=new HashSet<string>(Fs.Eq);

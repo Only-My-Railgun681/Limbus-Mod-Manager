@@ -12,15 +12,17 @@ using Microsoft.Win32;
 
 namespace Lmm {
 public class Part {
-    public string Target, Hash, Original, Source;
+    public string Target, Hash, Original, Source, SourceHash;
+    [ScriptIgnore] public byte[] FieldPatch;
     public string Variant="";
-    public bool Paired,Generated,LocalCache;
+    public bool Paired,Generated,LocalCache,ExactCache;
     public long Size;
 }
 public class Mod {
     public Manager.NativePack Package;
     public int PluginSchema,RestoredEffects;
-    public bool BorrowedMain,VoiceIndexed;
+    [ScriptIgnore] public bool WarnHook{get{return Warnings.Any(w=>w.Contains("原生挂钩"));}}
+    public bool BorrowedMain,VoiceIndexed,DeclaredKey;
     public string AudioOwner="";
     [ScriptIgnore] public string CoverPreview="",CoverThumb="",CoverSource="";
     [ScriptIgnore] public bool CustomCover;

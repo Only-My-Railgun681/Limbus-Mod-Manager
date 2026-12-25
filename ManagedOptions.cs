@@ -15,7 +15,7 @@ public partial class Manager {
     // Per-library metadata is recoverable from the immutable object store. Loading an older
     // library must not install anything, change its profile selections, or write library.json.
     void UpgradeComponents(Mod m){
-        if(m.Kind!="BepInEx"||m.Blocked||m.PluginSchema==PluginSchema)return;
+        if(!m.Parts.Any(ManagedDll)||m.Blocked||m.PluginSchema==PluginSchema)return;
         try{
             DiscoverComponents(m,p=>Blob(p.Hash));
         }catch(Exception e){
@@ -24,7 +24,7 @@ public partial class Manager {
         }
     }
     void DiscoverComponents(Mod m,Func<Part,string> path){
-        if(m.Kind!="BepInEx"||m.Blocked)return;
+        if(!m.Parts.Any(ManagedDll)||m.Blocked)return;
         var files=new List<PluginInfo>();
         foreach(var part in m.Parts.Where(ManagedDll)){
             string f=path(part);

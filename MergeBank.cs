@@ -22,7 +22,9 @@ public partial class Manager {
     static bool UseReviewedPair(List<Mod> mods,Part[] main,Part[] audio,Decision[] defs){
         var refs=audio.Select(x=>ReviewedVoice(x.Hash)).ToArray();
         for(int i=0;i<refs.Length;i++)
-            if(refs[i]==null||refs[i].Main!=main[i].Hash||refs[i].Stem!=VoiceKey(main[i].Target))return false;
+            if(!Stock.ContainsKey(main[i].Target)||main[i].Original!=Stock[main[i].Target]||
+               !Stock.ContainsKey(audio[i].Target)||audio[i].Original!=Stock[audio[i].Target]||
+               refs[i]==null||refs[i].Main!=main[i].Hash||refs[i].Stem!=VoiceKey(main[i].Target))return false;
         int pick=Array.FindIndex(refs,x=>x.Rank==1);
         if(pick<0)return false;
         foreach(var d in defs){
@@ -180,7 +182,14 @@ public partial class Manager {
             if(spans.Count==blocks.Count){
                 Fs.Need(!stale,Invalid);
                 var whole=new BankLayout(input);whole.CheckDirectory(this);
-                whole.Compare(this);
+                // Nothing is being spliced. The complete recording bank owns its
+                // sample counts, but the original event/format directory must match.
+                Fs.Need(whole.layout==layout,"录音目录或编码与本机原版不同");
+                for(int j=0;j<blocks.Count;j++)for(int i=0;i<blocks[j].Slots.Length;i++){
+                    var a=blocks[j].Slots[i];var b=whole.blocks[j].Slots[i];
+                    Fs.Need(a.HeaderSize==b.HeaderSize&&(a.Meta&127UL)==(b.Meta&127UL)&&
+                        ((b.Meta>>34)!=0||(a.Meta>>34)==0),"录音格式不符或缺少采样数 · "+a.Name);
+                }
                 return input;
             }
             // Unused entries must be vacant or match the original tail, possibly

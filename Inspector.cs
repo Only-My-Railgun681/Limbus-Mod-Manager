@@ -189,6 +189,7 @@ partial class Desktop {
    nativeCard.Children.Add(Gap(T("仅查看插件信息，不会运行它；未加密的新插件会自动识别。",11,Gray),0,7,0,0));
    details.Children.Add(Gap(Box(nativeCard,Surface,14,12,Edge),0,0,0,8));
   }
+  if(x.WarnHook)details.Children.Add(Gap(T("检测到原生挂钩或 FMOD Stop，可能与其他插件冲突。请确认来源可信再启用。",13,Gold),0,8));
   var tech=Btn("技术详情","\uE70D",()=>Info(Name(x),x.Warnings.Concat(x.Guids).Concat(x.Claims).Concat(x.Parts.Select(f=>f.Target))),false,true);tech.HorizontalAlignment=HorizontalAlignment.Left;details.Children.Add(tech);
  }
  string Delta(Mod x){

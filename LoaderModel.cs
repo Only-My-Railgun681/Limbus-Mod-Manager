@@ -162,7 +162,7 @@ public partial class Manager {
             State=bepParked?"installed":!bepPresent?"missing":scan.BepIncompatible?"failed":bepActive?"active":"installed",
             StateLabel=bepParked?"已暂停":!bepPresent?"缺少前置":scan.BepIncompatible?"暂不兼容":scan.BepState=="stale"?"更新后待验证":scan.BepState=="unverified"?"待核对":bepActive?"生效中":"已安装，待核对",
             Summary=bepParked?"已临时停用，点下方按钮即可恢复入口。":scan.BepNote!=""?(scan.BepIncompatible?"当前游戏版本无法加载 BepInEx 插件。":"暂未确认插件已随当前游戏版本启动。"):bepActive?(bepPlanned.Count>0?"已就绪，已启用的 "+bepPlanned.Count+" 个插件模组会随游戏启动。":"已就绪，当前方案还没有启用的 BepInEx 插件模组。"):bepPresent?"已安装前置，进一次游戏后会自动核对运行记录。":"还没安装 BepInEx 前置，拖入前置 ZIP 或点下方按钮即可安装。",
-            SubMeta=bepParked?"插件目录与配置已保留，随时可恢复":scan.BepNote!=""?"已保留原有插件和配置":scan.DualProxy?(bepActive?"支持双开（Doorstop ":"入口已安装（Doorstop ")+(scan.DoorVer!=""?scan.DoorVer:"4.6.0")+"）":scan.Doorstop?"入口：Doorstop "+(scan.DoorVer!=""?scan.DoorVer:"已安装")+"（不支持与 LVH 同开）":"",
+            SubMeta=bepParked?"插件目录与配置已保留，随时可恢复":scan.BepNote!=""?"已保留原有插件和配置":scan.DualProxy?(bepActive?"支持双开（Doorstop ":"入口已安装（Doorstop ")+(scan.DoorVer!=""?scan.DoorVer:"已识别")+"）":scan.Doorstop?"入口：Doorstop "+(scan.DoorVer!=""?scan.DoorVer:"已安装")+"（不支持与 LVH 同开）":"",
             DetailText=scan.BepNote!=""?scan.BepNote+"\n\n"+scan.BepEvidence:"主加载器，负责启动 BepInEx 插件模组；支持双开的版本会自动同时拉起原版 LVH。\n\n上一局日志："+(String.IsNullOrEmpty(lastLogTime)?"无记录":lastLogTime)+"\n加载记录："+scan.LoaderCount+" 次（仅统计启动日志，不代表全部运行成功）。",
             FolderPath=String.IsNullOrEmpty(Game)?"":GP("BepInEx"),
             FileCount=scan.Bep?2:0,Bytes=0,LastSession=lastLogTime,

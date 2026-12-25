@@ -52,6 +52,7 @@ public partial class Manager {
                 try{
                     if(text){
                         if(table==null){
+                            Fs.Need(g.Key.StartsWith(LanguageDir(),StringComparison.OrdinalIgnoreCase),"汉化目录已切换，请重新导入文字组件");
                             string file=BaseText(g.Key);string hash=Fs.Actual(file);
                             Fs.Need(hash!=null,"未安装对应的零协会汉化");table=new TextTable(file,hash);
                         }
@@ -101,12 +102,14 @@ public partial class Manager {
                 AnalyzeChanges(a,profile,result,defs[0],g.ToDictionary(x=>x.m.Id,x=>x.p.Hash));
             }else{
                 var pairs=mods.Select(m=>g.Where(e=>e.m==m).Select(e=>e.p).ToArray()).ToArray();
-                if(pairs.Any(pair=>pair.Length!=2||keys.Any(k=>!pair.Any(p=>p.Target==k&&Stock.ContainsKey(k)&&Stock[k]==p.Original)))){
+                if(pairs.Any(pair=>pair.Length!=2||keys.Any(k=>!pair.Any(p=>p.Target==k&&BankTarget(k)&&Fs.Digest(p.Original))))){
                     foreach(var d in defs){d.State="硬冲突";d.Reason="语音主库与录音库必须来自同一版本的完整文件对";}
                 }else if(mods.Count>1){
                     var main=pairs.Select(p=>p.Single(t=>t.Target==keys[0])).ToArray();
                     var audio=pairs.Select(p=>p.Single(t=>t.Target==keys[1])).ToArray();
-                    if(main.All(f=>f.Hash==main[0].Hash)&&audio.All(f=>f.Hash==audio[0].Hash)){
+                    if(main.Any(f=>f.Original!=main[0].Original)||audio.Any(f=>f.Original!=audio[0].Original)){
+                        foreach(var d in defs){d.State="硬冲突";d.Reason="原版语音库版本不一致，请按当前版本重新导入";}
+                    }else if(main.All(f=>f.Hash==main[0].Hash)&&audio.All(f=>f.Hash==audio[0].Hash)){
                         string winner=ids.Contains(defs[0].Current)?defs[0].Current:ids[0];
                         foreach(var d in defs){d.State="共用";d.Resolved=true;d.Next=winner;d.Reason="主库和录音库均相同 · 仅部署一对";}
                     }else if(!UseReviewedPair(mods,main,audio,defs)){
@@ -134,7 +137,7 @@ public partial class Manager {
             foreach(string hash in inputs.Values.Distinct())data[InputKey(key,hash)]=table.Read(key,hash,Blob(hash));
             return table.Apply(ResolveChanges(key,inputs,data,profile,null));
         }
-        Fs.Need(key.EndsWith(".assets.bank")&&Stock.ContainsKey(key)&&Stock[key]==before,"语音库基线不符");
+        Fs.Need(BankTarget(key)&&key.EndsWith(".assets.bank")&&Fs.Digest(before),"语音库基线不符");
         var stock=BankLayout.Read(src,before);
         var banks=new List<BankLayout>();
         foreach(string hash in inputs.Values.Distinct()){
@@ -149,6 +152,7 @@ public partial class Manager {
         Record prior;
         string before=old.TryGetValue(key,out prior)?prior.Original:Fs.Actual(GP(key));
         Fs.Need(before!=null,"缺少待合并的原件");
+        if(BankTarget(key))Fs.Need(mods.SelectMany(m=>Enabled(m,Db.Current)).Where(p=>p.Target==key).All(p=>p.Original==before),"录音库基线已变化，请重新导入");
         byte[] data=Compose(key,before,inputs,Db.Current);
         string hash=Fs.Hash(data);
         if(hash==before)return;
@@ -158,10 +162,10 @@ public partial class Manager {
     void CheckComposition(Record item,Receipt rec){
         Fs.Need(item.PackageOriginal==null&&!item.Link&&Fs.Digest(item.Original)&&item.Inputs.Count>0&&item.Inputs.ContainsKey(item.Id),"合并回执不完整");
         bool text=TextTarget(item.Target);
-        Fs.Need(text||item.Target.StartsWith(Desktop)&&item.Target.EndsWith(".assets.bank")&&Stock.ContainsKey(item.Target),"不允许生成该文件");
+        Fs.Need(text||item.Target.StartsWith(Desktop)&&item.Target.EndsWith(".assets.bank")&&BankTarget(item.Target),"不允许生成该文件");
         if(!text){
             string main=Desktop+VoiceKey(item.Target)+".bank";
-            Fs.Need(rec.Files.Any(f=>f.Target==main&&f.Hash==Stock[main]&&f.Original==Stock[main]),"合并语音的主库不符");
+            Fs.Need(rec.Files.Any(f=>f.Target==main&&Fs.Digest(f.Hash)&&f.Original==f.Hash),"合并语音的主库不符");
         }
         foreach(var pair in item.Inputs){
             var mod=Db.Items.SingleOrDefault(m=>m.Id==pair.Key);

@@ -28,7 +28,7 @@ public partial class Manager {
     }
     public static IEnumerable<string> Dependencies(Mod m,Profile p=null,Audit audit=null){
         if(DirectOn(m,p))yield return "原版 LVH";
-        if(m.Kind!="Unity"&&m.Kind!="汉化"&&m.Kind!="FMOD"&&!m.IsDirect&&NeedsManaged(m,p)){yield return "Doorstop";yield return "BepInEx";}
+        if((m.IsGuest||m.Kind=="语音"||m.Kind=="BepInEx"||m.Parts.Any(ManagedDll))&&NeedsManaged(m,p)){yield return "Doorstop";yield return "BepInEx";}
         if(m.IsGuest)yield return "Lvb.Guest";
         foreach(string dep in m.Requires.Concat(PluginPrerequisites(m,p)))yield return dep;
     }
@@ -101,7 +101,7 @@ public partial class Manager {
                 d.State="共用";d.Resolved=true;d.Next=d.Ids.Contains(now)?now:d.Ids[0];d.Reason="SHA-256 一致 · 仅部署一份";
             }else if(IsVisual(key)){
                 d.State="硬冲突";d.Reason=(key.EndsWith("/form.plugin")||key.EndsWith("/SkillFormSwitch.dll")?"SkillFormSwitch":key.StartsWith(Visual+"sinclair_ring.")?"黎明辛克莱与小指父辈的 sinclair_ring":"原版 LVH 组件")+" 版本互斥，请只启用一份";
-            }else if((key.StartsWith("cache/18032581")||key.StartsWith("cache/5bc5c89a"))&&offers.Any(x=>x.m.Options.Any(o=>o.Group=="Unity 皮肤"))){
+            }else if((key.StartsWith("cache/18032581")||key.StartsWith("cache/5bc5c89a"))&&offers.Any(x=>x.p.Paired||!x.p.LocalCache&&x.m.Options.Any(o=>o.Group=="Unity 皮肤"))){
                 d.State="硬冲突";d.Reason=(key.StartsWith("cache/18032581")?"11015 未来辛克莱":"金笠着影挥刀与非映射版")+"皮肤互斥，请关闭其中一组皮肤";
             }else if(!Selectable(slot[0].p.Target)){
                 d.State="硬冲突";d.Reason="目标文件重复 · 程序或配置不能按顺序覆盖";
@@ -129,7 +129,7 @@ public partial class Manager {
         if(direct.Count>0){
             ResolveModules(shared,result,current);
             Action<string> block=message=>result.Add(new Decision{State="硬冲突",Slot="原版 LVH",Reason=message,Ids=direct.Select(x=>x.Id).ToArray()});
-            if(!CanUseHost(a))block("请在加载器页启用独立 LVH 或兼容的 Doorstop 4.6.0 双开入口");
+            if(!CanUseHost(a))block("请在加载器页启用独立 LVH 或支持备用入口的 Doorstop（如 Doorstop 4.6.0）");
             if(!shared.Fixed&&shared.Host==null&&!shared.Missing.Any())block("缺少原版 LVH 宿主 · 拖入原版 winhttp.dll，或信任任一自带宿主的模组包");
             if(a.Shared||a.Rodion||a.Guest||a.LegacyBridge||active.Any(m=>m.IsGuest))
                 block("请先停用旧桥 LvbShared / LvbRodion / LvbGuest 及 Guest 插件，避免重复挂载");

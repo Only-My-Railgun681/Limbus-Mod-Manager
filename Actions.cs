@@ -56,7 +56,7 @@ partial class Desktop {
   string path;
   if(folder)path=Folder();
   else{
-   var pick=new Microsoft.Win32.OpenFileDialog{Title="换新版本 · "+Name(item),Filter="模组包|*.zip;*.rar;*.7z;*.tar;*.dll;*.plugin;*.assets.bank;*.wav;*.mp3;*.ogg;*.flac;__data;lmm-text.json|全部文件|*.*"};
+   var pick=new Microsoft.Win32.OpenFileDialog{Title="换新版本 · "+Name(item),Filter="模组包|*.zip;*.rar;*.7z;*.tar;*.dll;*.plugin;*.bank;*.json;*.wav;*.mp3;*.ogg;*.flac;__data|全部文件|*.*"};
    if(pick.ShowDialog(win)!=true)return;
    path=pick.FileName;
   }
@@ -132,7 +132,7 @@ partial class Desktop {
       await Task.Run(()=>{m.Trust(item.Id,item.Fingerprint);if(enableNative)m.Toggle(item.Id,true);});
      }
      if(native&&!item.Approved)untrusted++;else if(!item.Active)disabled++;
-     note=item.Blocked?"已入库 · 此包暂不能启用":
+     note=item.WarnHook&&!item.Blocked?"检测到原生挂钩或 FMOD Stop，可能与其他插件冲突 · 请核对来源后自行启用":item.Blocked?"已入库 · 此包暂不能启用":
       native&&!item.Approved?(updating?"已更新":"已入库")+" · 原生组件待信任":
       linked?"已合并皮肤和语音 · 可分别开关":updating?"已换新版本 · 保留原有选择":
       !item.Active?(!String.IsNullOrEmpty(item.AudioOwner)?"已入库 · 请先启用原模组和音频组件":"已入库 · 未启用"):item.Kind=="汉化"?"已添加 · 展开勾选汉化内容":"已添加并启用 · 等待部署";

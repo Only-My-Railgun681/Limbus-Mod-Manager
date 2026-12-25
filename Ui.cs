@@ -251,7 +251,7 @@ partial class Desktop {
  string Folder(){try{return ModernFolder();}catch(System.Runtime.InteropServices.COMException){}catch(InvalidCastException){}using(var d=new Forms.FolderBrowserDialog{Description="选择目录",ShowNewFolderButton=false})return d.ShowDialog()==Forms.DialogResult.OK?d.SelectedPath:null;}
  void PickFolder(){string p=Folder();if(p!=null)Import(new[]{p});}
  void Pick(){
-  var d=new Microsoft.Win32.OpenFileDialog{Multiselect=true,Filter="模组归档与独立补丁|*.zip;*.rar;*.7z;*.tar;*.dll;*.plugin;*.assets.bank;*.wav;*.mp3;*.ogg;*.flac;__data;lmm-text.json|全部文件|*.*"};
+  var d=new Microsoft.Win32.OpenFileDialog{Multiselect=true,Filter="模组归档与独立补丁|*.zip;*.rar;*.7z;*.tar;*.dll;*.plugin;*.bank;*.json;*.wav;*.mp3;*.ogg;*.flac;__data|全部文件|*.*"};
   if(d.ShowDialog(win)==true)Import(d.FileNames);
  }
  void Recover(){if(Confirm("按上次记录恢复操作前的状态？如果文件已被其他程序改过，会自动停下。"))Work("恢复中…",()=>{m.Recover();return "已恢复到操作前状态";});}

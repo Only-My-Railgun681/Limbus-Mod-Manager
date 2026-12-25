@@ -218,8 +218,8 @@ partial class Desktop {
   d.Children.Add(Gap(Para("按当前游戏文件和最近一次启动日志核对。更新前的日志不计入加载结果。",Gray,12),0,8,0,0));
   Section(d,"加载器之间的兼容性",12);
   var rows=new List<string[]>{new[]{"组合","兼容性","协作范围"},
-   new[]{"BepInEx + 原版 LVH",scan.BepIncompatible?"暂不能双开":scan.IgnoreBepLog?"待核对":"可共用入口",
-     scan.BepIncompatible?"BepInEx 插件暂不可用，原版 LVH 按自己的日志核对。":"Doorstop 4.6.0 通过 winhttp_alt.dll 加载原版宿主。"}};
+   new[]{"BepInEx + 原版 LVH",scan.BepIncompatible?"暂不能双开":!scan.DualProxy?"缺少兼容入口":scan.IgnoreBepLog?"待核对":"可共用入口",
+     scan.BepIncompatible?"BepInEx 插件暂不可用，原版 LVH 按自己的日志核对。":scan.DualProxy?"Doorstop 通过 winhttp_alt.dll 加载原版宿主。":"需要支持备用入口的 Doorstop，也可以单独使用 LVH。"}};
   if(hasLegacy)rows.Add(new[]{"原版 LVH + 旧桥 / Guest","互斥","请先停用旧桥，再启用原生组件。"});
   for(int i=0;i<rows.Count;i++){
    var r=GridOf(compact?240:295,155,0);for(int j=0;j<3;j++)At(r,j,T(rows[i][j],13,i==0?Muted:j==1?(rows[i][1]=="可共用入口"?Blue:Gold):Light,j==0||i==0));
@@ -355,7 +355,7 @@ partial class Desktop {
   }
   LogViewer(d,settings,false);
   if(settings){
-   d.Children.Add(Gap(Line(),0,16,0,13));var brand=GridOf(0,-1);At(brand,0,T("关于   /   Limbus Mod Manager",16,Light,true));At(brand,1,T("v0.4.0",14,Blue,true,Mono));d.Children.Add(brand);
+   d.Children.Add(Gap(Line(),0,16,0,13));var brand=GridOf(0,-1);At(brand,0,T("关于   /   Limbus Mod Manager",16,Light,true));At(brand,1,T("v0.5.0",14,Blue,true,Mono));d.Children.Add(brand);
    var credit=GridOf(0,-1);
    At(credit,0,T("联合创作｜"+Credit,14,Light));
    At(credit,1,SmallAction("使用许可",LicenseInfo));

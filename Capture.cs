@@ -191,10 +191,10 @@ partial class Desktop {
   about=true;Show(5);Shot("About");about=false;
   logQuery="LVB";Show(4);Hit(page,"level:2");Shot("LogFilter");logLevel=-1;logQuery="";
   uiChecks["log level parser"]=Level("[Error : Sample]")==0&&Level("[Warning : Sample]")==1&&Level("[Info : Sample]")==2;
-  var realScan=scan;scan=new Audit();Show(2);Shot("LoadersMissing");uiChecks["missing game shows loaders"]=Descend(page).OfType<TextBlock>().Any(t=>t.Text=="未就绪");scan=realScan;
+  var realScan=scan;scan=new Audit();Show(2);Shot("LoadersMissing");uiChecks["missing game shows loaders"]=Descend(win).OfType<TextBlock>().Any(t=>t.Text=="未找到游戏")&&Descend(page).OfType<TextBlock>().Any(t=>t.Text=="已安装的加载器");scan=realScan;
   Show(0);SizeTo(1280,800);Shot("Home1280");
   SizeTo(1080,700);Shot("Narrow");
-  var manifest=Descend(right).OfType<StackPanel>().First(t=>Equals(t.Tag,"manifest"));
+  var manifest=Descend(right).OfType<StackPanel>().First(t=>Equals(t.Tag,"manifest")||Equals(t.Tag,"manifest:truncated"));
   uiChecks["two lines at narrow width"]=manifest.Children.OfType<TextBlock>().Count(q=>q.Text!="")==2;
   Show(5);Shot("NarrowSettings");about=true;Show(5);Shot("NarrowAbout");about=false;Show(2);Shot("NarrowLoaders");Show(3);Shot("NarrowStorage");
   SizeTo(1440,900);Show(0);query="__NO_RESULT_000";Show(0);Shot("EmptyState");query="";
@@ -218,7 +218,7 @@ partial class Desktop {
   uiChecks["selection stays put"]=y==rowPool[coffee.Id].TranslatePoint(new Point(),rows).Y&&Current==coffee&&expanded.Count==0;
   uiChecks["unaffected row retained"]=ReferenceEquals(untouched,rowPool[train.Id]);
   Hit(rows,"expand:"+coffee.Id);Shot("OrderArrowExpanded");
-  uiChecks["square option and inline total"]=Descend(rows).OfType<Button>().Any(z=>Equals(z.Tag,"component:call")&&z.ActualHeight>z.ActualWidth)&&Descend(rows).OfType<TextBlock>().Any(z=>z.Text.StartsWith("已选 2 项")&&z.Text.Contains("部署 3 个文件"));
+  uiChecks["square option and inline total"]=Descend(rows).OfType<Button>().Any(z=>Equals(z.Tag,"component:call")&&Descend(z).OfType<Border>().Any(b=>b.Width==21&&b.Height==21))&&Descend(rows).OfType<TextBlock>().Any(z=>z.Text.StartsWith("已选 2 项")&&z.Text.Contains("部署 3 个文件"));
   var inspectorScroll=Up<ScrollViewer>(right);inspectorScroll.ScrollToBottom();LayoutNow();Shot("InspectorConflict");
   var coffeeSlot=rules.First(r=>r.State=="可选择"&&r.Ids.Contains(coffee.Id)&&r.Next!=coffee.Id);
   var unchanged=m.Db.Current.Picks.ToDictionary(e=>e.Key,e=>e.Value);

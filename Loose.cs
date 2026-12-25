@@ -105,19 +105,27 @@ public partial class Manager {
     }
     // A name locates a family, never an arbitrary version within that family.
     string LooseCacheTarget(string source,string hint){
+        if(CacheKey(hint)){
+            Fs.Need(UnityContainer(source),"UnityFS 文件不完整");
+            var ids=new List<string>();UnitySinner.ScanBundleSinners(source,ids);
+            string dir=hint.Substring(0,32);
+            if(ids.Count==1&&Regex.IsMatch(ids[0],@"\A[0-9a-f]{32}(?:\.bundle)?\z",RegexOptions.IgnoreCase))
+                Fs.Need(Fs.Eq.Equals(dir,ids[0].Substring(0,32)),"缓存目录与包内标识不一致，请检查来源");
+            string targetPath=Fs.At(Cache,hint);
+            Fs.Need(Fs.Exists(targetPath)&&UnityContainer(targetPath),"本机没有对应缓存或原件不完整，请先下载此版本");
+            var originalIds=new List<string>();UnitySinner.ScanBundleSinners(targetPath,originalIds);
+            if(ids.Count==1&&originalIds.Count==1)Fs.Need(Fs.Eq.Equals(ids[0],originalIds[0])||
+                Regex.IsMatch(ids[0],@"\A"+dir+@"(?:\.bundle)?\z",RegexOptions.IgnoreCase)&&
+                Regex.IsMatch(originalIds[0],@"\A"+dir+@"(?:\.bundle)?\z",RegexOptions.IgnoreCase),"本机缓存与皮肤的 Unity 资源标识不一致");
+            return "cache/"+hint.ToLowerInvariant();
+        }
         string name=BundleName(source);
         var match=Regex.Match(name,@"\A([0-9a-f]{32})(?:\.bundle)?\z",RegexOptions.IgnoreCase);
         string family=match.Success?match.Groups[1].Value.ToLowerInvariant():null;
-        if(CacheKey(hint)){
-            string dir=hint.Substring(0,32).ToLowerInvariant();
-            Fs.Need(family==null||family==dir,"缓存目录与包内标识不一致，请检查来源");
-            family=dir;
-        }
         Fs.Need(family!=null,"没有可定位的资源标识，请保留两级缓存目录");
         var candidates=CacheVersions(family);
         Fs.Need(candidates.Length==1,candidates.Length==0?"本机没有对应缓存，请先在游戏中下载该资源":"本机有多个缓存版本，无法唯一定位，已阻止部署");
         string rel=candidates[0].ToLowerInvariant();
-        Fs.Need(!CacheKey(hint)||Fs.Eq.Equals(rel,hint),"缓存路径与本机版本不一致，请核对皮肤版本");
         string current=BundleName(Fs.At(Cache,rel));
         Fs.Need(Fs.Eq.Equals(name,current)||match.Success&&Regex.IsMatch(current,@"\A"+family+@"(?:\.bundle)?\z",RegexOptions.IgnoreCase),
             "本机缓存与皮肤的 Unity 资源标识不一致");
@@ -128,11 +136,15 @@ public partial class Manager {
         if(assets.Length!=1||files.Keys.Any(k=>k!=assets[0]&&!Regex.IsMatch(k,@"(?:^|/)__info$|\.(txt|md|png|jpg)$",RegexOptions.IgnoreCase)))return false;
         string key=assets[0],source=files[key];
         Fs.Need(!Has("/"+key,"/Uninstallation/")&&!Has(source.Replace('\\','/'),"/Uninstallation/"),"这是还原文件，请选择安装用的 __data");
-        m.Kind="Unity";m.Art="cache";
+        if(m.Kind==""){m.Kind="Unity";m.Art="cache";}
         if(!UnityContainer(source)){
             m.Blocked=true;m.Note="UnityFS 文件不完整，不能部署";m.Warnings.Add(m.Note);
             m.Fingerprint=Fs.Sha(source);paths[m.Fingerprint]=source;return true;
         }
+        AddLocalSkin(m,source,paths);
+        return true;
+    }
+    void AddLocalSkin(Mod m,string source,Dictionary<string,string> paths){
         string hint=String.Join("/",source.Replace('\\','/').Split('/').Reverse().Take(3).Reverse());
         string target=LooseCacheTarget(source,hint),pin;
         var was=Installed.Files.SingleOrDefault(r=>Fs.Eq.Equals(target,r.Target));
@@ -141,13 +153,13 @@ public partial class Manager {
             "已托管的缓存发生变化或备份缺失，请先核对");
         if(!Baseline(target,out pin))pin=was==null?actual:was.Original;
         Add(m,target,source,null,pin,paths);
-        var part=m.Parts.Single();
+        var part=m.Parts.Last();
         Fs.Need(was!=null||part.Hash!=actual,"与本机现有缓存完全相同，无需替换");
-        part.LocalCache=true;
+        part.LocalCache=true;part.ExactCache=CacheKey(hint);
         if(m.Name=="__data"||Regex.IsMatch(m.Name,@"\A[0-9a-f]{32}\z",RegexOptions.IgnoreCase))
             m.Name="独立皮肤 · "+target.Substring(6,8);
-        m.Note="未附还原文件。部署前需确认备份，撤回时恢复首次部署前的本机文件。";
-        return true;
+        Component(m,"skin-"+Fs.Hash(Fs.Utf.GetBytes(target)).Substring(0,12),"皮肤 · "+target.Substring(6,8),"Unity 皮肤").Targets.Add(target);
+        if(!m.Note.Contains("未附还原文件"))m.Note+=" 未附还原文件。部署前需确认备份，撤回时恢复首次部署前的本机文件。";
     }
 }
 }

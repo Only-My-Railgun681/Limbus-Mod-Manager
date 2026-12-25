@@ -7,9 +7,17 @@ using System.Runtime.InteropServices;
 
 namespace Lmm {
 // The desktop dispatches bank reads to the CLI. Never load a DLL supplied by a mod.
-// Only use the reviewed FMOD runtime in the game's own plugin directory.
+public partial class Manager {
+    internal static bool AudioRuntime(byte[] data){
+        if(!PeDll(data,true))return false;
+        var image=new NativeImage(data);
+        var required=new[]{"System_CreateSound","Sound_GetNumSubSounds","Sound_GetSubSound","Sound_GetName",
+            "Sound_GetDefaults","Sound_GetFormat","Sound_GetLength","Sound_SeekData","Sound_ReadData","Sound_Release",
+            "Studio_System_Release","Studio_System_Create","Studio_System_GetCoreSystem","System_SetOutput","Studio_System_Initialize"};
+        return required.All(s=>image.Exports.Contains("FMOD_"+s));
+    }
+}
 internal sealed class VoiceReader : IDisposable {
-    const string Runtime="bc3859009f9f2f482719ed0606164500081d6d53d95b6043064c206423e25ef7";
     [DllImport("kernel32.dll",CharSet=CharSet.Unicode,SetLastError=true)]static extern IntPtr LoadLibraryEx(string path,IntPtr file,uint flags);
     [DllImport("kernel32.dll",ExactSpelling=true,CharSet=CharSet.Ansi)]static extern IntPtr GetProcAddress(IntPtr module,string name);
     [DllImport("kernel32.dll")]static extern bool FreeLibrary(IntPtr module);
@@ -35,11 +43,13 @@ internal sealed class VoiceReader : IDisposable {
         return (T)(object)Marshal.GetDelegateForFunctionPointer(fn,typeof(T));
     }
     static void Ok(int code){Fs.Need(code==0,"本机 FMOD 读取失败 "+code);}
-    public VoiceReader(string path){
+    public VoiceReader(Manager manager){
+        Fs.Need(!String.IsNullOrEmpty(manager.Game)&&File.Exists(manager.GP("LimbusCompany.exe")),"请先确认游戏目录");
+        string path=manager.GP("LimbusCompany_Data/Plugins/x86_64/fmodstudio.dll");
         Fs.Safe(path);
         Fs.Need(File.Exists(path),"缺少游戏自带 FMOD，无法核对录音");
         using(var guard=File.Open(path,FileMode.Open,FileAccess.Read,FileShare.Read)){
-            Fs.Need(Fs.Actual(path)==Runtime,"当前游戏 FMOD 版本未验证，未执行音频解码");
+            Fs.Need(guard.Length<=67108864&&Manager.AudioRuntime(File.ReadAllBytes(Fs.Io(path))),"游戏 FMOD 不是有效的 x64 DLL 或缺少必要的导出，未执行解码");
             module=LoadLibraryEx(path,IntPtr.Zero,0x800);
         }
         Fs.Need(module!=IntPtr.Zero,"无法打开游戏自带 FMOD");

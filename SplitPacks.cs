@@ -19,9 +19,8 @@ public partial class Manager {
         File.Copy(Fs.Io(from),Fs.Io(to),false);
     }
     string StockVoice(string file){
-        string expected;
         var target=Desktop+file;
-        Fs.Need(Stock.TryGetValue(target,out expected)&&Stock.Keys.Contains(target,StringComparer.Ordinal),"语音库版本未登记 · "+file);
+        var expected=BankPin(target);
         return SourceBank(new Part{Original=expected,Target=target});
     }
     // Work exclusively in our own staging tree, even when a directory was dropped.
@@ -29,8 +28,7 @@ public partial class Manager {
         restoredCount=0;
         var files=Fs.Walk(dir).Take(6001).ToList();
         const string suffix=".assets.bank";
-        if(!files.Any(s=>s.EndsWith(suffix,StringComparison.OrdinalIgnoreCase))||
-           files.Any(s=>!s.EndsWith(".bank",StringComparison.OrdinalIgnoreCase)&&!s.EndsWith(".txt",StringComparison.OrdinalIgnoreCase)))return dir;
+        if(!files.Any(s=>s.EndsWith(suffix,StringComparison.OrdinalIgnoreCase)))return dir;
         var bare=files.Where(s=>s.EndsWith(suffix,StringComparison.OrdinalIgnoreCase)&&
             !files.Contains(s.Substring(0,s.Length-suffix.Length)+".bank",Fs.Eq)).ToList();
         if(bare.Count==0)return dir;
@@ -42,7 +40,7 @@ public partial class Manager {
             var file=Path.GetFileName(src);var main=file.Substring(0,file.Length-suffix.Length)+".bank";
             string events=StockVoice(main),baseline=StockVoice(file);
             int restored;
-            var original=BankLayout.Read(baseline,Stock[Desktop+file]);
+            var original=BankLayout.Read(baseline,BankPin(Desktop+file));
             var complete=original.CompleteTail(src,out restored);
             Directory.CreateDirectory(Fs.Io(Path.GetDirectoryName(dest)));
             Fs.Write(dest,complete);
@@ -50,7 +48,7 @@ public partial class Manager {
             restoredCount+=restored;
             var mainPath=Path.Combine(Path.GetDirectoryName(dest),main);
             CopySplit(events,mainPath);
-            Fs.Need(Fs.Sha(mainPath)==Stock[Desktop+main],"原版语音主库已变化");
+            Fs.Need(Fs.Sha(mainPath)==BankPin(Desktop+main),"原版语音主库已变化");
         }
         return ready;
     }

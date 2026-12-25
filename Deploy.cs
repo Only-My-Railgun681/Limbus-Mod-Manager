@@ -34,7 +34,7 @@ public partial class Manager {
     void ValidReceipt(Receipt rec){
         if(rec.Files.Count==0){Fs.Need(rec.Dirs.Count==0,"孤立的目录回执");return;}
         foreach(string d in rec.Dirs){
-            Fs.Need((d.StartsWith(Plugins)||d.StartsWith(GuestBase)||IsVisual(d+"/"))&&rec.Files.Any(f=>f.Target.StartsWith(Fs.Rel(d)+"/",StringComparison.OrdinalIgnoreCase)),"非法的目录回执");
+            Fs.Need((d.StartsWith(Plugins)||d.StartsWith(Config)||d.StartsWith(GuestBase)||IsVisual(d+"/"))&&rec.Files.Any(f=>f.Target.StartsWith(Fs.Rel(d)+"/",StringComparison.OrdinalIgnoreCase)),"非法的目录回执");
         }
         Fs.Need(Fs.Eq.Equals(rec.Game,Game)&&Fs.Eq.Equals(rec.Cache,Cache),"回执目录不一致");
         var seen=new HashSet<string>(Fs.Eq);
@@ -89,7 +89,7 @@ public partial class Manager {
             var shared=ResolveHost(Db.Items,p.Next.Snapshot,a);
             if(a.ParkedMode=="none"&&Installed.Files.Any(f=>IsHostSlot(f.Target)))p.Conflicts.Add("请先在加载器页恢复已暂停的入口，再调整托管文件");
             var native=mods.Where(m=>m.IsGuest).OrderBy(m=>m.NativeId,StringComparer.Ordinal).ToList();
-            if(mods.Any(m=>m.Kind=="BepInEx"&&NeedsManaged(m,Db.Current)||m.Kind=="语音"||m.IsGuest)&&!(a.Doorstop&&a.Bep))
+            if(mods.Any(m=>(m.Kind=="BepInEx"||m.Parts.Any(ManagedDll))&&NeedsManaged(m,Db.Current)||m.Kind=="语音"||m.IsGuest)&&!(a.Doorstop&&a.Bep))
                 p.Conflicts.Add("加载器 · 需要已启用的 Doorstop 与 BepInEx IL2CPP");
             if(native.Count>0 && !a.Guest)p.Conflicts.Add("LVH · 缺少 Lvb.Guest 联合宿主");
             if(native.Count>0&&native.Count+a.External.Count(m=>m.Kind=="LVH"&&m.Active)>16)p.Conflicts.Add("LVH · 超过 16 个原生模块上限");
@@ -192,7 +192,7 @@ public partial class Manager {
                     var part=owner.Parts.Single(f=>f.Target==k);
                     bool unregistered=!Baseline(k,out known)&&!ReviewedAsset(part);
                     if(part.LocalCache){
-                        Fs.Need(LooseCacheTarget(Blob(part.Hash),k.Substring(6))==k,"独立皮肤的缓存位置已变化");
+                        Fs.Need(LooseCacheTarget(Blob(part.Hash),part.ExactCache?k.Substring(6):"")==k,"独立皮肤的缓存位置已变化");
                         Fs.Need(was!=null||cur!=next.Hash,"已有相同的非托管皮肤，缺少可还原的原件");
                     }
                     bool confirm=part.LocalCache?(was==null||was.Hash!=next.Hash):
@@ -233,8 +233,8 @@ public partial class Manager {
                 if(cur==dst){p.Kept++;continue;}
                 p.Changes.Add(new Step{Id=(next??was).Id,Target=k,Before=cur,After=dst,Link=next!=null&&next.Link});
             }
-            foreach(var rec in p.Next.Files.Where(f=>f.Target.StartsWith(Plugins)||f.Target.StartsWith(GuestBase)||IsVisual(f.Target))){
-                var dir=rec.Target;int root=rec.Target.StartsWith(Plugins)?Plugins.Length:IsVisual(rec.Target)?0:GuestBase.Length;
+            foreach(var rec in p.Next.Files.Where(f=>f.Target.StartsWith(Plugins)||f.Target.StartsWith(Config)||f.Target.StartsWith(GuestBase)||IsVisual(f.Target))){
+                var dir=rec.Target;int root=rec.Target.StartsWith(Plugins)?Plugins.Length:rec.Target.StartsWith(Config)?Config.Length:IsVisual(rec.Target)?0:GuestBase.Length;
                 while(dir.LastIndexOf('/')>=root){
                     dir=dir.Substring(0,dir.LastIndexOf('/'));
                     if(!p.Next.Dirs.Contains(dir,Fs.Eq)&&(Installed.Dirs.Contains(dir,Fs.Eq)||!Fs.Exists(GP(dir))))p.Next.Dirs.Add(dir);
@@ -297,7 +297,7 @@ public partial class Manager {
             }
             if(!undo){var next=j.Next.Files.SingleOrDefault(x=>x.Target==step.Target);if(next!=null)next.Link=linked;}
             Fs.Need(Fs.Sha(tmp)==after&&Fs.Actual(target)==before,"写入前复核失败 "+step.Target);
-            if(!undo&&step.Target.StartsWith("cache/")&&Db.Items.Any(x=>x.Id==step.Id&&x.Parts.Any(p=>p.LocalCache&&p.Target==step.Target&&p.Hash==after))){
+            if(!undo&&step.Target.StartsWith("cache/")&&Db.Items.Any(x=>x.Id==step.Id&&x.Parts.Any(p=>p.LocalCache&&!p.ExactCache&&p.Target==step.Target&&p.Hash==after))){
                 string rel=step.Target.Substring(6);
                 var matches=CacheVersions(rel);
                 Fs.Need(matches.Length==1&&Fs.Eq.Equals(matches[0],rel),"写入前缓存版本已变化，请重新预检");
@@ -365,6 +365,9 @@ public partial class Manager {
                 Fs.Need(Fs.Sha(path)==kv.Key,"生成文件的缓存校验失败");
             }
             foreach(var s in p.Changes)if(s.Before!=null)Keep(Target(s.Target),s.Before);
+            // An unchanged main bank also needs a rollback object for an assets-only pair.
+            foreach(var r in p.Next.Files.Where(x=>BankTarget(x.Target)&&x.Original==x.Hash))
+                if(Fs.Actual(Blob(r.Original))!=r.Original)Keep(Target(r.Target),r.Original);
             foreach(var diff in p.CacheDifferences){
                 Fs.Need(Fs.Actual(Target(diff.Target))==diff.Actual,"确认后缓存文件已变化，请重新预览");
                 if(diff.Actual==diff.Install)Keep(Target(diff.Target),diff.Actual);

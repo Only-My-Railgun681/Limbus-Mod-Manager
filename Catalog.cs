@@ -88,8 +88,9 @@ public partial class Manager {
     }
     internal static Descriptor ParseMeta(Dictionary<string,object> map){
         Fs.Need(map!=null,"声明文件为空");
-        Fs.Need(map.Keys.All(k=>new[]{"folder","name","author","id","version","sinner","cover","requires","mutex","hooks","options","tags","description","pluginnames"}.Contains(k,Fs.Eq)),"不支持的清单字段。只允许纯数据选项");
-        return Fs.Json().ConvertToType<Descriptor>(map);
+        var known=new[]{"folder","name","author","id","version","sinner","cover","requires","mutex","hooks","options","tags","description","pluginnames"};
+        Fs.Need(!map.Keys.Intersect(new[]{"command","script","execute","run","__type","postinstall","preinstall"},Fs.Eq).Any(),"清单只能声明数据，不能执行命令");
+        return Fs.Json().ConvertToType<Descriptor>(map.Where(k=>known.Contains(k.Key,Fs.Eq)).ToDictionary(k=>k.Key,k=>k.Value,Fs.Eq));
     }
     static bool Code(string s){return s!=null&&Regex.IsMatch(s,@"\A[a-zA-Z0-9_.:-]{1,100}\z");}
     static void Describe(Mod m,Descriptor d){
@@ -104,17 +105,33 @@ public partial class Manager {
         Fs.Need(d.Description!=null && d.Description.Length<=4000 && d.Tags.Count<=32,"说明或标签过长");
         if(d.Description!="")m.Description=d.Description;
         foreach(string tag in d.Tags){ValidateLabel(tag);if(!m.Tags.Contains(tag))m.Tags.Add(tag);}
-        m.Options.AddRange(d.Options);
+        if(d.Options.Count==0)return;
         var seen=new HashSet<string>(Fs.Eq);
-        foreach(var opt in m.Options){
+        var claimed=new HashSet<string>(Fs.Eq);
+        foreach(var opt in d.Options){
             Fs.Need(!opt.DefaultOff&&!opt.Auto&&opt.Linked!=null&&opt.Linked.Count==0&&Code(opt.Id)&&!opt.Id.Contains(":")&&seen.Add(opt.Id)&&opt.Name.Length>0&&opt.Name.Length<45&&opt.Targets.Count>0,"重复或无效组件");
             Fs.Need(opt.Group!=null&&opt.Group.Length<40&&opt.Description!=null&&opt.Description.Length<200&&(!opt.Single||opt.Group!=""),"无效选项分组");
-            Fs.Need(!m.Options.Any(v=>v.Group==opt.Group&&v.Single!=opt.Single),"选项组类型不一致");
+            var targets=new HashSet<string>(Fs.Eq);
             foreach(var t in opt.Targets){
                 var key=Fs.Rel(t.TrimEnd('/'));
-                Fs.Need(key.StartsWith(Plugins)&&m.Parts.Any(x=>Match(x.Target,t)),"组件文件不在本包中 "+t);
+                var found=m.Parts.Where(x=>x.Target!=Alt&&Match(x.Target,t)).Select(x=>x.Target).ToArray();
+                Fs.Need((t==key||t==key+"/")&&found.Length>0,"组件文件不在本包中 "+t);
+                targets.UnionWith(found);
             }
+            // A user switch may own a complete native module or bank, never half of one.
+            foreach(var generated in m.Options.Where(o=>o.Targets.Any(t=>targets.Contains(t)&&(IsVisual(t)||BankTarget(t)))))
+                targets.UnionWith(generated.Targets);
+            Fs.Need(!claimed.Overlaps(targets),"组件映射重叠");
+            claimed.UnionWith(targets);
+            foreach(var t in targets.Where(t=>!opt.Targets.Any(spec=>Match(t,spec))))opt.Targets.Add(t);
         }
+        // Preserve built-in radio choices as a second gate, e.g. alternative recordings.
+        foreach(var o in m.Options.Where(o=>!o.Single))
+            o.Targets=o.Targets.SelectMany(t=>m.Parts.Where(x=>Match(x.Target,t)&&!claimed.Contains(x.Target)).Select(x=>x.Target)).Distinct(Fs.Eq).ToList();
+        m.Options.RemoveAll(o=>!o.Single&&o.Targets.Count==0);
+        m.Options.AddRange(d.Options);
+        Fs.Need(m.Options.Select(o=>o.Id).Distinct(Fs.Eq).Count()==m.Options.Count,"重复组件 ID");
+        foreach(var opt in m.Options)Fs.Need(!m.Options.Any(v=>v.Group==opt.Group&&v.Single!=opt.Single),"选项组类型不一致");
         foreach(var opt in m.Options)Fs.Need(opt.Requires.All(k=>m.Options.Any(x=>x.Id==k&&x!=opt)),"组件依赖不存在");
         var done=new HashSet<string>();
         while(done.Count<m.Options.Count){
@@ -122,7 +139,6 @@ public partial class Manager {
             foreach(var opt in m.Options.Where(x=>x.Requires.All(done.Contains)))done.Add(opt.Id);
             Fs.Need(done.Count!=n,"循环组件依赖");
         }
-        foreach(var p in m.Parts)Fs.Need(m.Options.Count(x=>x.Targets.Any(t=>Match(p.Target,t)))<=1,"组件映射重叠");
     }
     static bool Match(string path,string spec){return spec.EndsWith("/")?path.StartsWith(spec,StringComparison.OrdinalIgnoreCase):Fs.Eq.Equals(path,spec);}
     public static List<Option> ConflictingOptions(Mod m,Profile p,IEnumerable<string> slots){
@@ -136,13 +152,14 @@ public partial class Manager {
         Describe(m,new DataRecognizer().Describe(m));
         if(m.Digest!=""){
             var file=Fs.Walk(dir).Single(p=>Fs.Eq.Equals(Path.GetFileName(p),"lmm.json"));
-            Describe(m,Meta(file));
+            var meta=Meta(file);Describe(m,meta);m.DeclaredKey=meta.Id!="";
             m.Id=Fs.Hash(Fs.Utf.GetBytes(m.Id+m.Digest)).Substring(0,16);
         }
         DiscoverComponents(m,p=>dir==null?Target(p.Target):p.Source);
         m.Digest=m.Id;
     }
     public static bool SameFamily(Mod m,Mod n){
+        if(m.DeclaredKey&&n.DeclaredKey&&Fs.Eq.Equals(m.Key,n.Key))return true;
         return m.Kind==n.Kind&&Fs.Eq.Equals(m.Key,n.Key)&&Fs.Eq.Equals(m.NativeId,n.NativeId)&&
             (m.Guids.Count==0&&n.Guids.Count==0||m.Guids.Intersect(n.Guids,Fs.Eq).Any());
     }
@@ -196,21 +213,36 @@ public partial class Manager {
     }
     void VerifySources(Mod m,IEnumerable<Part> demand=null){
         Fs.Need(Db.Libraries.Contains(Path.GetDirectoryName(m.Location),Fs.Eq),"模组目录不在已登记库内");
-        foreach(var p in (demand??m.Parts).Where(t=>!t.Generated))Fs.Need(Fs.Actual(Fs.At(m.Location,p.Source))==p.Hash,"模组库内容已变化，请重新导入 · "+m.Name+" / "+Path.GetFileName(p.Source));
+        foreach(var p in (demand??m.Parts).Where(t=>!t.Generated))Fs.Need(Fs.Actual(Fs.At(m.Location,p.Source))==(p.SourceHash??p.Hash),"模组库内容已变化，请重新导入 · "+m.Name+" / "+Path.GetFileName(p.Source));
+    }
+    static Profile UpgradeProfile(Profile source,Mod old,Mod next){
+        var p=source.Copy();
+        var prefix=old.Id+":";
+        p.Off.RemoveAll(k=>k.StartsWith(prefix,StringComparison.Ordinal));
+        var previous=new HashSet<string>(old.Options.Select(o=>o.Id));
+        foreach(var o in next.Options.Where(x=>!x.Single&&previous.Contains(x.Id)))
+            if(On(source,old,o.Id)==o.DefaultOff)p.Off.Add(prefix+o.Id);
+        foreach(var group in next.Options.Where(x=>x.Single).GroupBy(x=>x.Group)){
+            var chosen=group.FirstOrDefault(o=>previous.Contains(o.Id)&&On(source,old,o.Id))??group.First();
+            foreach(var o in group.Where(x=>x!=chosen))p.Off.Add(prefix+o.Id);
+        }
+        CheckOptions(next,p);
+        return p;
     }
     Mod Register(Mod m,string dir,string replace,bool enable,Mod splitPartner){
+        List<Profile> updated=null;
         Mod old=replace==null?null:Db.Items.Single(x=>x.Id==replace);
         if(old!=null){
             Fs.Need(!old.Adopted&&(SameFamily(m,old)||old==splitPartner)&&!m.Blocked,"不可替换其他模组、已接管项目或受限包");
-            Fs.Need(old.Options.All(o=>m.Options.Any(x=>x.Id==o.Id)),"新版本删除了已有组件，需独立导入");
             m.Previous=old.Previous.Concat(old.Parts).ToList();
             m.Group=old.Group;m.Id=old.Id;m.Active=old.Active;
-            foreach(var profile in Db.Profiles)CheckOptions(m,profile);
+            updated=Db.Profiles.Select(profile=>UpgradeProfile(profile,old,m)).ToList();
             if((m.IsGuest||m.IsDirect)&&m.Fingerprint==old.Fingerprint)m.Approved=old.Approved;
         }else{
             Fs.Need(!Db.Items.Any(x=>x.Id==m.Id||Fs.Eq.Equals(x.Location,dir)),"同一文件夹或旧版本已登记，请选更新");
         }
         Publish(m,dir);
+        if(updated!=null)Db.Profiles=updated;
         if(splitPartner!=null){
             // Another profile using the first download must not gain enabled files.
             foreach(var profile in Db.Profiles.Where(p=>p!=Db.Current&&p.Members.Contains(old.Id)))
@@ -272,7 +304,9 @@ public partial class Manager {
     }
     public static IEnumerable<Part> Enabled(Mod m,Profile profile){
         bool hasPlugin=NeedsManaged(m,profile);
-        return m.Parts.Where(f=>f.Target!=Alt&&(String.IsNullOrEmpty(f.Variant)?Selected(m,profile,f.Target):profile!=null&&On(profile,m,f.Variant))&&
+        var variants=new HashSet<string>(m.Parts.Where(f=>!String.IsNullOrEmpty(f.Variant)).Select(f=>f.Variant));
+        return m.Parts.Where(f=>f.Target!=Alt&&(String.IsNullOrEmpty(f.Variant)?Selected(m,profile,f.Target):
+            profile!=null&&On(profile,m,f.Variant)&&!m.Options.Any(o=>!variants.Contains(o.Id)&&o.Targets.Any(t=>Match(f.Target,t))&&!On(profile,m,o.Id)))&&
             (hasPlugin||!f.Target.StartsWith(Plugins)&&!f.Target.StartsWith(Config)||ForFile(m,f.Target)!=null));
     }
     public void Choose(string target,string id){

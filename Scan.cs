@@ -181,7 +181,7 @@ public partial class Manager {
             if(Fs.Exists(GP(n))){if(a.RuntimeSlot!=""&&n!="LVHCore.dll")a.Alerts.Add("保留原 LVH 安装记录，请勿同时运行原安装器");else a.Issues.Add("旧版 LVH 入口冲突 "+n);}
         string proxy=GP("winhttp.dll"),cfg=GP("doorstop_config.ini");
         if(File.Exists(proxy)&&new FileInfo(proxy).Length<4194304&&File.Exists(cfg)){
-            a.DualProxy=Fs.Sha(proxy)==DoorHash;
+            a.DualProxy=DoorFile(proxy,true);
             string txt=Encoding.ASCII.GetString(File.ReadAllBytes(proxy)),conf=Fs.Small(cfg);
             a.Doorstop=Has(txt,"doorstop")&&!Regex.IsMatch(txt,"limbusvisualhost|evadeframepatch|visualplugins",RegexOptions.IgnoreCase)
                 && Regex.IsMatch(conf,@"(?im)^\s*enabled\s*=\s*true\s*$") && Regex.IsMatch(conf,@"(?im)^\s*target_assembly\s*=\s*BepInEx[\\/]core[\\/]BepInEx\.Unity\.IL2CPP\.dll\s*$");

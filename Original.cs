@@ -9,7 +9,6 @@ namespace Lmm {
 public partial class Manager {
     internal const string Alt="winhttp_alt.dll", Visual="VisualPlugins/";
     internal const string Desktop="LimbusCompany_Data/StreamingAssets/Assets/Sound/FMODBuilds/Desktop/";
-    internal const string DoorHash="0f39399eba05dea9419781187ae2a6b0555afcdf1859f1319b6213be7729013b";
     // Fixed baseline for these resource versions. Never learn rollback hashes from an incoming ZIP.
     static readonly Dictionary<string,string> Stock=new Dictionary<string,string>(Fs.Eq){
         {"cache/f9195854b4971f0444df6c2bdae8671c/346a72dd98f702439efaf54239adf788/__data","031ada794d79e57e312cb07ab48cdcaf7a964bfef6f29986a153eb4ccb7bd8e7"},
@@ -64,10 +63,48 @@ public partial class Manager {
     static bool ValidAsset(Part part){
         string pin;
         if(ReviewedAsset(part)||AltDawn(part.Target,part.Hash,part.Original))return true;
+        if(BankTarget(part.Target))return Fs.Digest(part.Original);
         if(Baseline(part.Target,out pin))return pin==part.Original;
         return (part.Paired||part.LocalCache)&&part.Target.StartsWith("cache/")&&CacheKey(part.Target.Substring(6))&&Fs.Digest(part.Original);
     }
-    static string VoiceKey(string path){return Path.GetFileName(path).Split('.')[0];}
+    static string VoiceKey(string path){
+        string name=Path.GetFileName(path);
+        return Regex.Replace(name,@"(?:\.assets)?\.bank\z","",RegexOptions.IgnoreCase);
+    }
+    static bool BankTarget(string key){
+        if(!key.StartsWith(Desktop,StringComparison.Ordinal))return false;
+        string file=key.Substring(Desktop.Length),stem=VoiceKey(file);
+        return !file.Contains("/")&&stem.Length>0&&stem.Length<230&&Fs.Rel(file)==file&&
+            !stem.EndsWith(".assets",StringComparison.OrdinalIgnoreCase)&&
+            (file==stem+".bank"||file==stem+".assets.bank");
+    }
+    // Only the live file or the verified first receipt can identify an original.
+    static bool BankHeader(string file){
+        using(var stream=File.OpenRead(Fs.Io(file))){
+            byte[] header=new byte[12];
+            return stream.Read(header,0,12)==12&&BitConverter.ToUInt32(header,0)==0x46464952&&
+                BitConverter.ToUInt32(header,8)==0x20564546&&stream.Length==8L+BitConverter.ToUInt32(header,4);
+        }
+    }
+    string BankPin(string key){
+        Fs.Need(BankTarget(key),"语音库路径无效");
+        var prior=Installed.Files.SingleOrDefault(x=>Fs.Eq.Equals(x.Target,key));
+        string actual=Fs.Actual(GP(key));
+        if(prior!=null){
+            Fs.Need(prior.Hash==actual&&Fs.Digest(prior.Original)&&Fs.Actual(Blob(prior.Original))==prior.Original,"语音库已变化或原件备份缺失 · "+Path.GetFileName(key));
+            return prior.Original;
+        }
+        if(actual!=null){
+            if(BankHeader(GP(key)))return actual;
+            string backed;
+            if(Stock.TryGetValue(key,out backed)&&Fs.Actual(Blob(backed))==backed)return backed;
+            throw new InvalidDataException("本机语音库文件不完整 · "+Path.GetFileName(key));
+        }
+        // Legacy catalogues may be imported offline. Deployment still requires both live originals.
+        string known;
+        Fs.Need(Stock.TryGetValue(key,out known),"没有找到本机原版语音库 · "+Path.GetFileName(key));
+        return known;
+    }
     static bool IsVisual(string path){return path.StartsWith(Visual,StringComparison.Ordinal);}
     static bool NativeTarget(string path){
         if(path==Alt||LeiAudio(path)||path==Visual+"lh10512_borders.txt"||path==Visual+"SkillFormSwitch.dll"||path==Visual+"frame.flag")return true;
@@ -80,12 +117,24 @@ public partial class Manager {
         if(id=="frame")return path==Visual+"frame.flag";
         if(id=="form")return path==Visual+"SkillFormSwitch.dll"||path==Visual+"form.plugin";
         return path==Visual+id+".dll"||path==Visual+id+".plugin"||
-            (path.StartsWith(Visual+id+"/",StringComparison.Ordinal)&&Fs.Rel(path)==path);
+            (path.StartsWith(Visual+id+"/",StringComparison.Ordinal)&&Fs.Rel(path)==path&&!UnsafeContent(path)&&!path.EndsWith(".dll",StringComparison.OrdinalIgnoreCase));
     }
     public static bool DirectOn(Mod m,Profile p){return m.IsDirect&&p!=null&&Enabled(m,p).Any(t=>IsVisual(t.Target));}
+    static object ModuleRecord(ModuleSpec b){
+        return new {b.id,b.version,b.host_abi,b.require_host,b.claims,
+            files=b.files==null?null:b.files.Select(f=>new {f.target,f.payload,f.sha256}).ToArray()};
+    }
     static string NativeDigest(Mod m){
         var data=m.Parts.Where(f=>NativeTarget(f.Target)).OrderBy(f=>f.Target,StringComparer.Ordinal).Select(f=>f.Target+"="+f.Hash);
-        string manifest=m.Package==null?"":("\n"+Fs.Encode(m.Package));
+        // Reflection order depends on the first JSON document the CLR read.
+        // Pin v0.4's declaration order so reopening a library preserves its trust.
+        var p=m.Package;
+        string manifest=p==null?"":("\n"+Fs.Encode(new {
+            p.host_capabilities,p.prior_registered_hosts,
+            game_assembly=p.game_assembly==null?null:new {p.game_assembly.sha256,p.game_assembly.size,p.game_assembly.timestamp,p.game_assembly.image_size},
+            p.display_name,p.format,p.host_abi,p.host_sha256,plugin=ModuleRecord(p.plugin),
+            bundled_plugins=p.bundled_plugins.Select(ModuleRecord).ToArray()
+        }));
         return Fs.Hash(Fs.Utf.GetBytes(String.Join("\n",data)+manifest));
     }
     static bool ApprovedNative(Mod m){return m.IsDirect&&!m.Blocked&&m.Approved&&m.Fingerprint==NativeDigest(m);}
@@ -130,7 +179,7 @@ public partial class Manager {
                 Description=id==pack.plugin.id?"原包主组件":id=="frame"?"共享技能边框":"附带组件，默认关闭"};
             foreach(var file in mod.files){
                 var t=Fs.Rel(file.target);
-                Fs.Need(ModuleTarget(id,t)&&
+                Fs.Need(ModuleTarget(id,t)&&!UnsafeContent(t)&&
                     Fs.Digest(file.sha256)&&!Fs.Rel(file.payload).Contains("/"),"LVH 清单越界或缺少摘要 · "+t);
                 string src;
                 Fs.Need(files.TryGetValue(prefix+file.payload,out src)&&new FileInfo(Fs.Io(src)).Length<=67108864,"LVH 组件缺失或过大 · "+t);
@@ -160,25 +209,30 @@ public partial class Manager {
             new FileInfo(Fs.Io(files[k])).Length<1048576&&Fs.Small(files[k]).Contains("LimbusVisualHost.Package.v1"))).ToArray();
         var assets=files.Keys.Where(k=>Fs.Eq.Equals(Path.GetFileName(k),"__data")).ToArray();
         var assetPath=new Regex(@"\A(?<dir>.*?/)?Assets/(?<mode>Installation|Uninstallation)/(?<rel>.+)\z",RegexOptions.IgnoreCase);
-        bool standalone=manifests.Length==0&&files.Keys.Any(k=>k.EndsWith(".bank",StringComparison.OrdinalIgnoreCase))&&
-            files.Keys.All(k=>k.EndsWith(".bank",StringComparison.OrdinalIgnoreCase)||k.EndsWith(".txt",StringComparison.OrdinalIgnoreCase));
-        if(!standalone&&manifests.Length==0&&!assets.Any(k=>assetPath.IsMatch(k)))return false;
-        Fs.Need(m.Digest==""&&manifests.Length<=1,"原包不能混用其他清单");
-        m.Kind="Unity";m.Art="cache";m.Note="仅部署安装资源，按部署前实测原件还原";
-        if(standalone){m.Kind="FMOD";m.Art="voice";m.Note="仅部署成对语音库，撤回时还原原件";}
-        else if(manifests.Length==1)NativeParts(m,files,manifests.Single(),paths);
-        else if(files.Keys.Any(k=>Has("/"+k,"/VisualPlugins/")))LooseNative(m,files,paths);
-        else PairedPlugins(m,files,paths);
+        bool hasBanks=files.Keys.Any(k=>k.EndsWith(".bank",StringComparison.OrdinalIgnoreCase));
+        if(!hasBanks&&manifests.Length==0&&assets.Length==0)return false;
+        Fs.Need(manifests.Length<=1,"一个包只能包含一份 LVH 宿主清单");
+        if(m.Kind==""){
+            m.Kind=assets.Length>0?"Unity":"FMOD";m.Art=assets.Length>0?"cache":"voice";
+            m.Note="按部署前实测原件还原";
+        }
+        if(manifests.Length==1)NativeParts(m,files,manifests.Single(),paths);
+        else if(assets.Length>0)PairedPlugins(m,files,paths);
         var skins=new Dictionary<string,Option>(Fs.Eq);
         foreach(var k in assets.OrderBy(x=>x,StringComparer.Ordinal)){
             var match=assetPath.Match(k);
-            Fs.Need(match.Success&&CacheKey(match.Groups["rel"].Value),"原包包含不成对或无效的缓存路径 · "+k);
+            if(!match.Success){
+                Fs.Need(!Has("/"+k,"/Uninstallation/"),"不能单独导入还原文件");
+                AddLocalSkin(m,files[k],paths);continue;
+            }
+            Fs.Need(CacheKey(match.Groups["rel"].Value),"无效的缓存路径 · "+k);
             var dir=match.Groups["dir"].Value;
             string rel=match.Groups["rel"].Value.ToLowerInvariant(),target="cache/"+rel;
             bool install=Fs.Eq.Equals(match.Groups["mode"].Value,"Installation");
             string pair=dir+"Assets/"+(install?"Uninstallation":"Installation")+"/"+rel;
             string original;
-            Fs.Need(files.ContainsKey(pair),"安装与还原文件不成对 · "+k);
+            if(install&&!files.ContainsKey(pair)){AddLocalSkin(m,files[k],paths);continue;}
+            Fs.Need(files.ContainsKey(pair),"缺少安装文件 · "+k);
             if(!install)continue;
             string paired=Fs.Sha(files[pair]);
             if(Baseline(target,out original)){
@@ -223,11 +277,11 @@ public partial class Manager {
                     "请把同名主库与 .assets.bank 放在同一文件夹，拖入整个文件夹或 ZIP · "+bank.Key);
                 string title=variants?Path.GetFileName(pair.Key):bank.Key;
                 Fs.Need(!variants||!String.IsNullOrEmpty(title)&&!m.Options.Any(q=>q.Group==group&&q.Name==title),"重复或缺失语音版本名称");
-                var o=new Option{Id="voice-"+bank.Key+(variants?"-"+Fs.Hash(Fs.Utf.GetBytes(title)).Substring(0,12):""),
+                var o=new Option{Id="voice-"+(Regex.IsMatch(bank.Key,@"\A[A-Za-z0-9_.-]{1,70}\z")?bank.Key:Fs.Hash(Fs.Utf.GetBytes(bank.Key)).Substring(0,16))+(variants?"-"+Fs.Hash(Fs.Utf.GetBytes(title)).Substring(0,12):""),
                     Name=title,Group=group,Single=variants,Description="主库和录音库一起切换"};
                 foreach(var k in pair){
-                    string target=Desktop+Path.GetFileName(k),original;
-                    Fs.Need(Stock.TryGetValue(target,out original)&&Stock.Keys.Contains(target,StringComparer.Ordinal),"未登记语音库 · "+target);
+                    string target=Desktop+Path.GetFileName(k),original=BankPin(target);
+                    Fs.Need(BankHeader(files[k]),"FMOD 文件头或长度无效 · "+Path.GetFileName(k));
                     Add(m,target,files[k],null,original,paths,true,variants?o.Id:"");o.Targets.Add(target);
                 }
                 m.Options.Add(o);

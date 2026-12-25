@@ -53,7 +53,7 @@ public partial class Manager {
         }
         if(notes.Count!=0||!m.Origin.EndsWith(".zip",StringComparison.OrdinalIgnoreCase)||!File.Exists(m.Origin))return notes;
         Fs.Safe(m.Origin);
-        using(var zip=ZipFile.Open(m.Origin,ZipArchiveMode.Read,Encoding.GetEncoding(936))){
+        using(var zip=ZipFile.Open(m.Origin,ZipArchiveMode.Read,ZipNames)){
             foreach(var e in zip.Entries.Where(e=>Companion(e.FullName.Replace('\\','/'))).Take(4)){
                 if(e.Length>262144)continue;
                 using(var s=e.Open())using(var r=new StreamReader(s,Fs.Utf)){
@@ -83,12 +83,12 @@ public partial class Manager {
             var spec=Doc(json);
             foreach(var entry in spec){
                 string rel=entry.Key.Replace('\\','/');
-                if(!Regex.IsMatch(rel,@"\ALLC_zh-CN/(?:BattleSpeechBubbleDlg|BattleKeywords|Bufs|Skills_personality-[0-9]{2}|PersonalityVoiceDlg/Voice_[a-zA-Z0-9_]+)\.json\z"))continue;
-                string file=BaseText("LimbusCompany_Data/Lang/"+rel);
+                if(!rel.StartsWith("LLC_zh-CN/",StringComparison.Ordinal)||!TextTarget(LangRoot+rel))continue;
+                string file=BaseText(LanguageDir()+TableKey(LangRoot+rel));
                 var rows=File.Exists(file)?Entries(Doc(Fs.Small(file)),"dataList").ToArray():new Row[0];
                 foreach(var edit in (Row)entry.Value){
-                    var hit=Regex.Match(edit.Key,@"^dataList\[(\d{1,5})\](?:\.levelList\[(\d{1,3})\])?\.(name|dlg|desc)$");
-                    if(!hit.Success||!(edit.Value is string))continue;
+                    var hit=Regex.Match(edit.Key,@"^dataList\[(\d{1,5})\](?:\.levelList\[(\d{1,3})\])?\.([A-Za-z]+)$");
+                    if(!hit.Success||!PatchNames.Contains(hit.Groups[3].Value)||!(edit.Value is string))continue;
                     var row=rows.ElementAtOrDefault(int.Parse(hit.Groups[1].Value));
                     string id=Val(row,"id");
                     if(hit.Groups[2].Success)row=Entries(row,"levelList").ElementAtOrDefault(int.Parse(hit.Groups[2].Value));
@@ -111,13 +111,13 @@ public partial class Manager {
     void CaptionLookup(IEnumerable<Recording> rows){
         var list=rows.Where(r=>!String.IsNullOrEmpty(r.Key)&&VoiceRole.IsMatch(r.Key)).ToList();
         if(list.Count==0)return;
-        string folder=GP(ChineseDir+"PersonalityVoiceDlg");
+        string folder=GP(LanguageDir()+"PersonalityVoiceDlg");
         if(!Directory.Exists(folder))return;
         Fs.Safe(folder);
         var ids=new HashSet<string>(list.Select(t=>VoiceRole.Match(t.Key).Value));
         var entries=new Dictionary<string,Row>();
         foreach(var path in Directory.GetFiles(folder,"Voice_*.json").Where(f=>ids.Contains(VoiceRole.Match(Path.GetFileName(f)).Value)).Take(60)){
-            string src=BaseText(ChineseDir+"PersonalityVoiceDlg/"+Path.GetFileName(path));
+            string src=BaseText(LanguageDir()+"PersonalityVoiceDlg/"+Path.GetFileName(path));
             foreach(var line in Entries(Doc(Fs.Small(src)),"dataList"))entries[Val(line,"id")]=line;
         }
         foreach(var t in list){

@@ -44,10 +44,19 @@ public partial class Manager {
         int cpu=BitConverter.ToUInt16(b,p+4),magic=BitConverter.ToUInt16(b,p+24);
         return cpu==0x8664&&magic==523||!native&&cpu==332&&magic==267&&BitConverter.ToUInt32(b,p+24+208)!=0;
     }
-    static bool DoorFile(string path){
+    static bool DoorFile(string path,bool chain=false){
+        Fs.Safe(path);
         if(!File.Exists(Fs.Io(path))||new FileInfo(Fs.Io(path)).Length>4194304)return false;
         var b=File.ReadAllBytes(Fs.Io(path));
-        var image=new NativeImage(b);return PeDll(b,true)&&image.WinProxy&&Has(Encoding.ASCII.GetString(b),"doorstop")&&!image.IsHost;
+        var image=new NativeImage(b);
+        if(!PeDll(b,true)||!image.WinProxy||image.IsHost||!image.Exports.Contains("WinHttpOpen")||!image.Exports.Contains("WinHttpSendRequest"))return false;
+        string ascii=Encoding.ASCII.GetString(b),wide=Encoding.Unicode.GetString(b);
+        return (Has(ascii,"doorstop_config.ini")||Has(wide,"doorstop_config.ini"))&&
+            (Has(ascii,"DOORSTOP_INITIALIZED")||Has(wide,"DOORSTOP_INITIALIZED")||Has(ascii,"Doorstop.Entrypoint"))&&
+            (!chain||Has(wide,"_alt.dll\0")||Has(ascii,"_alt.dll\0"));
+    }
+    bool SavedDoor(string hash){
+        return Fs.Digest(hash)&&Fs.Actual(Blob(hash))==hash&&DoorFile(Blob(hash),true);
     }
     static void CheckDoorIni(string path){
         var values=new Dictionary<string,string>(Fs.Eq);string section="";
@@ -123,7 +132,7 @@ public partial class Manager {
         Fs.Need(DoorFile(payload[Entry]),"入口不是可识别的 x64 Doorstop");
         CheckDoorIni(payload[DoorIni]);
         string door=Fs.Small(payload[".doorstop_version"]).Trim();
-        Fs.Need(Regex.IsMatch(door,@"^4\.\d{1,3}\.\d{1,3}$"),"需要 Doorstop 4.x");
+        Fs.Need(Regex.IsMatch(door,@"^(?:[4-9]|[1-9]\d{1,2})\.\d{1,3}\.\d{1,3}$"),"需要 Doorstop 4 或更高版本");
         result.Product="BepInEx "+BepVersion(payload[BepCore+"BepInEx.Core.dll"])+"  /  Doorstop "+door;
         return payload;
     }
@@ -229,7 +238,7 @@ public partial class Manager {
             bare=!dir&&(EqName(Path.GetFileName(input),Entry)||EqName(Path.GetFileName(input),Alt));
             if(!dir&&!bare){
                 if(!EqName(Path.GetExtension(input),".zip"))return null;
-                using(var z=ZipFile.Open(Fs.Io(input),ZipArchiveMode.Read,Encoding.GetEncoding(936))){
+                using(var z=ZipFile.Open(Fs.Io(input),ZipArchiveMode.Read,ZipNames)){
                     if(!RuntimeCandidate(z.Entries.Select(e=>e.FullName)))return null;
                 }
             }
@@ -303,7 +312,7 @@ public partial class Manager {
                 }
                 if(before.RootFirst){
                     info.Moving=true;after.Slot=originalBare?Entry:"";after.RootFirst=false;
-                }else if(before.Slot==Alt&&observe(Entry)!=null&&owned.ContainsKey(Entry)&&owned[Entry].Original!=DoorHash)
+                }else if(before.Slot==Alt&&observe(Entry)!=null&&owned.ContainsKey(Entry)&&!SavedDoor(owned[Entry].Original))
                     throw new InvalidDataException("请先在加载器页卸载单独安装的原版 LVH 宿主");
                 after.Build="";
             }else{
@@ -322,11 +331,11 @@ public partial class Manager {
                 var hash=Fs.Sha(hostFile);
                 if((isLVH&&hash==current)||hash==other)return SameRuntime(info);
                 Fs.Need(other==null||before.Slot==Alt&&!before.RootFirst,"已有共享宿主，先撤回原有部署");
-                Fs.Need(!door||current==DoorHash&&BepReady(),"现有 BepInEx 不支持双加载，请先安装兼容前置");
+                Fs.Need(!door||DoorFile(entry,true)&&BepReady(),"现有 BepInEx 不支持双加载，请先安装兼容前置");
                 Fs.Need(!isLVH||before.Slot==Entry,"已存在手动安装的 LVH，请先核对版本，保留原件");
                 after.Slot=door?Alt:Entry;src.Add(after.Slot,hostFile);
             }else{
-                bool dual=Fs.Sha(src[Entry])==DoorHash;
+                bool dual=DoorFile(src[Entry],true);
                 Fs.Need(dual||!isLVH&&other==null,"此 Doorstop 未验证双加载兼容性，已保留 LVH");
                 if(isLVH){
                     Fs.Need(other==null,"备用入口被占用");
@@ -458,7 +467,7 @@ public partial class Manager {
         Fs.Need(receipt==Fs.Encode(tx.Before)||receipt==Fs.Encode(tx.After),"前置回执已变化");
         var seen=new HashSet<string>(Fs.Eq);
         if(tx.MovedOwner!=null)Fs.Need(Installed.Files.Any(r=>IsHostSlot(r.Target)&&r.Id==tx.MovedOwner&&r.Hash==tx.MovedHash)&&
-            tx.Steps.Any(s=>s.Target==Alt&&s.Before==null&&s.After==tx.MovedHash)&&tx.Steps.Any(s=>s.Target==Entry&&s.Before==tx.MovedHash&&s.After==DoorHash),"迁移事务不一致");
+            tx.Steps.Any(s=>s.Target==Alt&&s.Before==null&&s.After==tx.MovedHash)&&tx.Steps.Any(s=>s.Target==Entry&&s.Before==tx.MovedHash&&SavedDoor(s.After)),"迁移事务不一致");
         foreach(var s in tx.Steps){
             var a=tx.Before.Files.SingleOrDefault(p=>EqName(p.Target,s.Target));
             var b=tx.After.Files.SingleOrDefault(p=>EqName(p.Target,s.Target));

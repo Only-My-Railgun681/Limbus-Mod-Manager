@@ -7,7 +7,7 @@ using System.Text.RegularExpressions;
 namespace Lmm {
 public partial class Manager {
     // The K15 tables are patches, never replacement files. Only these five
-    // reviewed inputs can participate and each choice is opt-in.
+    // reviewed inputs can participate and each has a separate switch.
     const string ChineseDir="LimbusCompany_Data/Lang/LLC_zh-CN/";
     static readonly Dictionary<string,string> K15Patches=new Dictionary<string,string>(StringComparer.Ordinal){
         {ChineseDir+"BattleKeywords.json","9004ed13a9253b70d46e687e2210ce311cfd4ec2bb024e6abd7521063e1a5f8c"},
@@ -16,16 +16,17 @@ public partial class Manager {
         {ChineseDir+"BattleSpeechBubbleDlg.json","cb0d3a8ff9f3a4387dc20e9624349133cc7afd29ae90ac57349812b6667564f1"},
         {ChineseDir+"PersonalityVoiceDlg/Voice_Faust_KumoRings_10215.json","821ef8f52bbb52a4b1322db5887fb0e5bcbba72fe7c4ebef7d9e2d01974e79ea"}
     };
-    static bool IsK15Text(string target){return K15Patches.ContainsKey(target);}
-    static void AddK15Text(Mod m,Dictionary<string,string> files,Dictionary<string,string> paths,string prefix){
+    static bool IsK15Text(string target){return TextTarget(target)&&K15Patches.ContainsKey(DefaultTable(target));}
+    void AddK15Text(Mod m,Dictionary<string,string> files,Dictionary<string,string> paths,string prefix){
         foreach(var entry in K15Patches){
             string name=Path.GetFileName(entry.Key);
             string label=name=="BattleKeywords.json"?"关键词":name=="Bufs.json"?"状态名称":
                 name.StartsWith("Skills_")?"技能名称":name.StartsWith("Voice_")?"语音台词":"战斗气泡";
             string path;
             if(!files.TryGetValue(prefix+name,out path)){m.Warnings.Add("K15 缺少可选汉化 · "+label);continue;}
-            Add(m,entry.Key,path,entry.Value,null,paths,true);
-            Component(m,"llc-"+Path.GetFileNameWithoutExtension(name),label,"零协会汉化","自动合并文字，互不覆盖",false).Targets.Add(entry.Key);
+            string target=LanguageDir()+TableKey(entry.Key);
+            Add(m,target,path,entry.Value,null,paths,true);
+            Component(m,"llc-"+Path.GetFileNameWithoutExtension(name),label,"零协会汉化","自动合并文字，互不覆盖",false).Targets.Add(target);
         }
     }
     static object[] TextList(Dictionary<string,object> d,string key){
@@ -36,7 +37,7 @@ public partial class Manager {
         return (object[])value;
     }
     static byte[] MergeK15(string target,string source,string before,string patch){
-        Fs.Need(Fs.Digest(before)&&Fs.Actual(patch)==K15Patches[target],"K15 文本补丁未通过校验");
+        Fs.Need(Fs.Digest(before)&&Fs.Actual(patch)==K15Patches[DefaultTable(target)],"K15 文本补丁未通过校验");
         Fs.Safe(source);
         Fs.Need(new FileInfo(source).Length<8388608,"汉化文件过大");
         var input=File.ReadAllBytes(source);
@@ -45,7 +46,7 @@ public partial class Manager {
     }
     static byte[] MergeK15(string target,byte[] input,string patch){
         var bytes=File.ReadAllBytes(patch);
-        Fs.Need(Fs.Hash(bytes)==K15Patches[target],"K15 补丁已变化");
+        Fs.Need(Fs.Hash(bytes)==K15Patches[DefaultTable(target)],"K15 补丁已变化");
         var json=Fs.Json();
         string raw=Fs.Utf.GetString(input).TrimStart('\uFEFF');
         var doc=json.DeserializeObject(raw) as Dictionary<string,object>;
@@ -74,7 +75,7 @@ public partial class Manager {
     }
     void CheckK15TextReceipt(Mod mod,Record item){
         Fs.Need(mod!=null&&mod.IsDirect&&item.PackageOriginal==null&&Fs.Digest(item.Original)&&!item.Link,"汉化回执无效");
-        string hash=K15Patches[item.Target];
+        string hash=K15Patches[DefaultTable(item.Target)];
         Fs.Need(mod.Parts.Concat(mod.Previous).Any(f=>f.Target==item.Target&&f.Hash==hash),"找不到对应汉化补丁");
         string src=Blob(item.Original);
         if(!Fs.Exists(src))src=GP(item.Target);

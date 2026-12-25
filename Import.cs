@@ -46,22 +46,25 @@ public partial class Manager {
             if(metadata!=null)foreach(var id in metadata.Ids){Fs.Need(!m.Guids.Contains(id,Fs.Eq),"包内插件 GUID 重复 "+id);m.Guids.Add(id);}
         }
         if(Regex.IsMatch(text,"MinHook|MH_CreateHook|MH_EnableHook|DobbyHook|FMOD_Studio_EventInstance_Stop",RegexOptions.IgnoreCase)){
-            m.Blocked=true;m.Warnings.Add("存在原生挂钩或 FMOD Stop 特征，需人工适配");
+            m.Warnings.Add("检测到原生挂钩或 FMOD Stop 引用，可能与其他插件冲突。请核对来源后决定是否启用 · "+Path.GetFileName(f));
         }else if(Has(text,"fmod"))m.Warnings.Add("检测到 FMOD 引用，需检查声音资源归属");
+    }
+    static bool UnsafeContent(string file){
+        return Regex.IsMatch(file,@"\.(cmd|bat|ps1|psm1|psd1|ps1xml|exe|com|vbs|vbe|lnk|msi|msp|sys|url|scr|js|jse|hta|reg|cpl|inf|pif|wsf|wsh|py|pyw|sh|jar|msix|application|gadget|scf|chm|sct|ahk|vba|msu)\z",RegexOptions.IgnoreCase);
     }
     internal static void ValidateTarget(string target,bool generated){
         if(target.StartsWith("cache/")){Fs.Need(CacheKey(target.Substring(6)),"缓存目标无效");return;}
-        if(generated&&(target==Approv||TextTarget(target)||NativeTarget(target)||target.StartsWith(Desktop)&&Stock.ContainsKey(target)))return;
+        Fs.Need(!UnsafeContent(target),"拒绝脚本或可执行文件");
+        if(generated&&(target==Approv||TextTarget(target)||NativeTarget(target)||BankTarget(target)))return;
         if(target.StartsWith(Config)){
             string fileName=Fs.Rel(target.Substring(Config.Length));
-            Fs.Need(!fileName.Contains("/")&&Regex.IsMatch(fileName,@"^[\w.-]+\.(cfg|json|ini)$",RegexOptions.IgnoreCase)&&!Fs.Eq.Equals(fileName,"BepInEx.cfg"),"拒绝全局或未知配置");
+            Fs.Need(Regex.IsMatch(fileName,@"\.(cfg|json|ini|toml|xml|yaml|yml|txt)\z",RegexOptions.IgnoreCase)&&!fileName.Split('/').Any(n=>Fs.Eq.Equals(n,"BepInEx.cfg")),"拒绝全局或未知配置");
             return;
         }
         string part=Fs.Rel(target);
         Fs.Need(part.StartsWith(Plugins)||part.StartsWith(GuestBase),"不允许的部署根路径");
         string file=part.Substring(part.StartsWith(Plugins)?Plugins.Length:GuestBase.Length);
         Fs.Need(!file.Split('/').Any(s=>Protected.Contains(s,Fs.Eq)),"包内包含保留的加载器文件");
-        Fs.Need(!Regex.IsMatch(file,@"\.(cmd|bat|ps1|psm1|exe|com|vbs|lnk|msi|sys|url|scr|js|hta|reg|cpl|inf|pif)$",RegexOptions.IgnoreCase),"拒绝脚本或可执行文件");
         if(target.StartsWith(GuestBase)){
             var id=Regex.Split(file,@"[./]")[0];
             Fs.Need(!Reserved.Contains(id,Fs.Eq)&&Regex.IsMatch(file,@"^[a-z][a-z0-9_-]{0,47}(\.plugin|\.dll|/[^:]+)$"),"受保护的 LVH 模块");
@@ -150,7 +153,7 @@ public partial class Manager {
                 string rel=Fs.Rel(a.file);Add(m,Plugins+m.Folder+"/"+(!cs&&Voice(rel)?"Voice/":"")+rel,files[prefix+rel],a.hash,null,paths);
             }
             m.Note="按 changes.json 逐项校验。前置单独管理，不运行安装脚本。";
-            return;
+            ParseComponents(m,files,paths,true);return;
         }
         var purple=files.Keys.FirstOrDefault(k=>k.EndsWith("manifest.json",StringComparison.OrdinalIgnoreCase)&&files.ContainsKey(k.Substring(0,k.Length-13)+"Assets/PurpleTear10415/PurpleTearBattle.dll"));
         if(purple!=null){
@@ -163,16 +166,59 @@ public partial class Manager {
             foreach(var file in map){
                 string rel=Fs.Rel(file.Key);Add(m,Plugins+m.Folder+"/"+rel,files[prefix+rel],Convert.ToString(file.Value),null,paths);
             }
-            m.Note="已校验紫泪清单，仅部署插件资产";return;
+            m.Note="已校验紫泪清单，仅部署插件资产";ParseComponents(m,files,paths,true);return;
         }
-        var text=files.Where(e=>Fs.Eq.Equals(Path.GetFileName(e.Key),"lmm-text.json")).ToList();
-        if(text.Count>0){
-            Fs.Need(text.Count==1&&m.Digest==""&&files.Keys.All(k=>Fs.Eq.Equals(k,text[0].Key)||k.EndsWith(".txt",StringComparison.OrdinalIgnoreCase)),"请单独导入一份 lmm-text.json 补丁");
-            if(Fs.Eq.Equals(Path.GetFileName(m.Origin),"lmm-text.json"))m.Name=Path.GetFileName(Path.GetDirectoryName(m.Origin))+" · 汉化";
-            m.Kind="汉化";m.Art="cache";m.Note="仅按 ID 和字段合并。展开组件后手动勾选需要的汉化表。";
-            AddTextSpec(m,text[0].Value,paths,false);return;
+        ParseComponents(m,files,paths,CommunityPack(m,files,paths));
+    }
+    void ParseComponents(Mod m,Dictionary<string,string> files,Dictionary<string,string> paths,bool specialized){
+        // Keep recognizers disjoint. Never let a plugin root consume other resource types.
+        if(specialized){
+            var consumed=new HashSet<string>(m.Parts.Select(p=>p.Source),Fs.Eq);
+            foreach(var key in files.Keys.Where(k=>consumed.Contains(files[k])).ToArray())files.Remove(key);
         }
-        if(CommunityPack(m,files,paths)||LooseSkin(m,files,paths)||OriginalPack(m,files,paths)||LooseNative(m,files,paths))return;
+        var managed=files.Where(e=>Has("/"+e.Key,"/BepInEx/plugins/")||Has("/"+e.Key,"/BepInEx/config/")).ToDictionary(e=>e.Key,e=>e.Value,Fs.Eq);
+        foreach(string k in managed.Keys)files.Remove(k);
+        bool text=ImportText(m,files,paths);
+        if(!specialized&&LooseSkin(m,files,paths)){
+            if(m.Blocked||managed.Count==0)return;
+        }else OriginalPack(m,files,paths);
+        if(m.Kind==""&&text){m.Kind="汉化";m.Art="cache";m.Note="仅按 ID 和字段合并文字。";}
+        bool mixed=m.Parts.Count>0||managed.Count>0;
+        var available=files.Where(e=>!Has("/"+e.Key,"/_internal/")&&!m.Parts.Any(p=>Fs.Eq.Equals(p.Source,e.Value)))
+            .ToDictionary(e=>e.Key,e=>e.Value,Fs.Eq);
+        if(m.Package!=null||specialized){
+            foreach(string key in available.Keys.Where(k=>!Has("/"+k,"/VisualPlugins/")&&!Has("/"+k,"/Assets/Installation/")).ToArray())available.Remove(key);
+        }
+        if(mixed){
+            foreach(string key in available.Keys.Where(k=>k.EndsWith(".dll",StringComparison.OrdinalIgnoreCase)&&
+                !Has("/"+k,"/VisualPlugins/")&&!Has("/"+k,"/Plugins/")).ToArray()){
+                var path=available[key];
+                if(new FileInfo(Fs.Io(path)).Length>67108864)continue;
+                var image=new NativeImage(File.ReadAllBytes(Fs.Io(path)));
+                if(image.Generic||image.Form||image.IsHost)continue;
+                if(PluginMetadata.Read(File.ReadAllBytes(Fs.Io(path)))!=null){
+                    managed.Add(Plugins+Stem(m.Name)+"/"+Path.GetFileName(key),path);available.Remove(key);
+                }
+            }
+        }
+        string originalName=m.Name;
+        bool direct=LooseNative(m,available,paths,mixed);
+        if(direct&&mixed)m.Name=originalName;
+        if(managed.Count>0){
+            int oldIds=m.Guids.Count;
+            bool hasDll=false;
+            foreach(var e in managed){
+                string prefix=Has("/"+e.Key,"/BepInEx/plugins/")?Plugins:Config;
+                string rel=Fs.Rel(e.Key.Substring(e.Key.IndexOf(prefix,StringComparison.OrdinalIgnoreCase)+prefix.Length));
+                if(prefix==Plugins&&rel.EndsWith(".dll",StringComparison.OrdinalIgnoreCase))hasDll=true;
+                Add(m,prefix+rel,e.Value,null,null,paths);
+            }
+            if(hasDll&&oldIds==m.Guids.Count){m.Blocked=true;m.Warnings.Add("未识别 BepInPlugin 声明，禁止自动部署");}
+            if(!m.IsDirect)m.Kind=hasDll||m.Guids.Count>0||m.Parts.Any(p=>p.Target.StartsWith(Config))?"BepInEx":"语音";
+            if(!hasDll&&m.Guids.Count==0&&!managed.Keys.Any(Voice)&&!m.Parts.Any(p=>p.Target.StartsWith(Config)))throw new InvalidDataException("未找到可用插件");
+        }
+        if(m.IsDirect)m.Fingerprint=NativeDigest(m);
+        if(mixed||direct||text||specialized)return;
         var defs=files.Keys.Where(x=>x.EndsWith(".plugin",StringComparison.OrdinalIgnoreCase)).ToArray();
         if(defs.Length>0){
             Fs.Need(defs.Length==1,"请逐个导入 LVH 插件");
@@ -189,27 +235,19 @@ public partial class Manager {
             m.Note="ABI-1 · 启用前请核实原生模块来源";return;
         }
         Fs.Need(!files.Keys.Any(k=>Fs.Eq.Equals(Path.GetFileName(k),"__data")),"缺少成对还原文件，请逐个导入独立的 __data");
-        string sentinel=files.Keys.FirstOrDefault(x=>Has("/"+x,"/BepInEx/plugins/"));
-        string top=sentinel==null?"":sentinel.Substring(0,sentinel.IndexOf(Plugins,StringComparison.OrdinalIgnoreCase)+Plugins.Length);
-        var selected=files.Keys.Where(x=>x.StartsWith(top,StringComparison.OrdinalIgnoreCase)).ToList();
-        if(sentinel==null){
-            while(selected.All(k=>k.Substring(top.Length).Contains("/"))&&selected.Select(k=>k.Substring(top.Length).Split('/')[0]).Distinct(Fs.Eq).Count()==1){
-                var seg=selected[0].Substring(top.Length).Split('/')[0];if(Fs.Eq.Equals(seg,"Voice"))break;
-                if(selected.Any(k=>k.EndsWith(".dll",StringComparison.OrdinalIgnoreCase)))m.Folder=seg;
-                top+=seg+"/";
-            }
-        }
-        if(sentinel!=null){
-            string cfg=top.Substring(0,top.Length-Plugins.Length)+Config;
-            foreach(var entry in files.Where(pair=>pair.Key.StartsWith(cfg,StringComparison.OrdinalIgnoreCase)))
-                Add(m,Config+entry.Key.Substring(cfg.Length),entry.Value,null,null,paths);
+        string top="";
+        var selected=files.Keys.ToList();
+        while(selected.All(k=>k.Substring(top.Length).Contains("/"))&&selected.Select(k=>k.Substring(top.Length).Split('/')[0]).Distinct(Fs.Eq).Count()==1){
+            var seg=selected[0].Substring(top.Length).Split('/')[0];if(Fs.Eq.Equals(seg,"Voice"))break;
+            if(selected.Any(k=>k.EndsWith(".dll",StringComparison.OrdinalIgnoreCase)))m.Folder=seg;
+            top+=seg+"/";
         }
         bool dll=selected.Any(k=>k.EndsWith(".dll",StringComparison.OrdinalIgnoreCase));
         Fs.Need(dll||selected.Any(Voice),"未找到插件、语音或 Unity 资源");
         m.Kind=dll?"BepInEx":"语音";
         if(!dll)m.Art="voice";
         if(m.Folder=="")m.Folder=Stem(m.Name);
-        if(sentinel==null && !dll){
+        if(!dll){
             var voiceConfig=files.Keys.FirstOrDefault(k=>Path.GetFileName(k)=="lmm-voice.json");
             if(voiceConfig==null){m.Blocked=true;m.Warnings.Add("请单独拖入音频文件并选择替换目标，或用 lmm-voice.json 指明插件目录");}
             else{
@@ -221,20 +259,20 @@ public partial class Manager {
             string rel=Fs.Rel(k.Substring(top.Length));
             if(!dll&&!Voice(k)&&!Regex.IsMatch(rel,@"(^|/)(mapping|manifest)\.json$"))continue;
             if(!dll&&!Has("/"+rel,"/Voice/"))rel="Voice/"+rel;
-            Add(m,Plugins+(sentinel!=null?"":m.Folder+"/")+rel,files[k],null,null,paths);
+            Add(m,Plugins+m.Folder+"/"+rel,files[k],null,null,paths);
         }
         if(dll && m.Guids.Count==0){m.Blocked=true;m.Warnings.Add("未识别 BepInPlugin 声明，禁止自动部署");}
         if(m.Guids.Count>0)m.Note="已识别 "+m.Guids.Count+" 个插件标识";
     }
     static void Unpack(string input,string temp){
         long bytes=0;
-        using(var z=ZipFile.Open(input,ZipArchiveMode.Read,Encoding.GetEncoding(936))){
+        using(var z=ZipFile.Open(input,ZipArchiveMode.Read,ZipNames)){
             Fs.Need(z.Entries.Count<=6000,"压缩包条目过多");
             foreach(var entry in z.Entries){
                 int kind=(entry.ExternalAttributes>>16)&0xf000;
                 Fs.Need((kind==0||kind==0x4000||kind==0x8000)&&(entry.ExternalAttributes&(int)FileAttributes.ReparsePoint)==0,
                     "ZIP 含链接或特殊文件，请只导入普通文件。");
-                var name=entry.FullName.Replace('\\','/');if(name.EndsWith("/")){Fs.Rel(name.TrimEnd('/'));continue;}
+                var name=entry.FullName.Replace('\\','/');Fs.Need(!name.Contains('\ufffd'),"ZIP 文件名编码无效");if(name.EndsWith("/")){Fs.Rel(name.TrimEnd('/'));continue;}
                 var path=Fs.At(temp,name);
                 Fs.Need(entry.Length<=1073741824&&(bytes+=entry.Length)<=2147483648L,"压缩包过大");
                 Directory.CreateDirectory(Fs.Io(Path.GetDirectoryName(path)));
@@ -313,7 +351,7 @@ public partial class Manager {
                 Fs.Need(partner==null||replace!=null,"分包版本已有变化，请选择原位更新");
                 foreach(var kv in paths)Keep(kv.Value,kv.Key);
                 KeepGenerated(m);
-                return Register(m,folder,replace,drop&&replace==null&&!m.Blocked&&!m.IsDirect&&!m.IsGuest,partner);
+                return Register(m,folder,replace,drop&&replace==null&&!m.Blocked&&!m.IsDirect&&!m.IsGuest&&!m.WarnHook,partner);
             }finally{
                 if(scratch!=null&&Directory.Exists(Fs.Io(scratch))&&Fs.Under(scratch,Home)){Fs.Safe(scratch);Fs.DeleteTree(scratch);}
                 if(temp!=null&&Directory.Exists(Fs.Io(temp))&&Fs.Under(temp,Home)){Fs.Safe(temp);Fs.DeleteTree(temp);}

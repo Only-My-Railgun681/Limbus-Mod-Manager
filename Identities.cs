@@ -23,7 +23,7 @@ public partial class Manager {
     Dictionary<string,string> IdentityNames(){
         var names=new Dictionary<string,string>();
         try{
-            string directory=GP(ChineseDir.TrimEnd('/'));
+            string directory=GP(LanguageDir().TrimEnd('/'));
             if(!Directory.Exists(Fs.Io(directory)))return names;
             // Also read split localization tables. Prefer the receipt's unmodified
             // copy when a deployed translation renames the target itself.
@@ -33,7 +33,7 @@ public partial class Manager {
                 try{
                     bool ego=f.StartsWith("Egos",StringComparison.OrdinalIgnoreCase);
                     bool personal=f.StartsWith("Personalities",StringComparison.OrdinalIgnoreCase);
-                    foreach(var row in Entries(Doc(Fs.Small(BaseText(ChineseDir+f))),"dataList")){
+                    foreach(var row in Entries(Doc(Fs.Small(BaseText(LanguageDir()+f))),"dataList")){
                         string id=Val(row,"id");
                         if(!KnownIdentity.IsMatch(id)||ego!=(id[0]=='2')||(!ego&&!personal&&id[0]!='4'))continue;
                         var title=Val(row,ego?"name":"title");

@@ -1,16 +1,16 @@
-# LMM · Limbus Mod Manager
+# LMM · Limbus Mod Manager v0.5.0
 
-## [下载 LimbusModManager.exe · v0.4.0](https://github.com/Only-My-Railgun681/Limbus-Mod-Manager/releases/download/v0.4.0/LimbusModManager.exe)
+## [下载最新已发布的 LimbusModManager.exe](https://github.com/Only-My-Railgun681/Limbus-Mod-Manager/releases/latest/download/LimbusModManager.exe)
 
 **Windows 10/11 64 位，下载这一个文件，双击即可。** 系统一般已自带运行环境。只有旧系统提示缺失时，才需要安装 [.NET Framework 4.8 运行时](https://dotnet.microsoft.com/download/dotnet-framework/net48)。
 
 LMM 是《边狱公司》的模组管理器。可以管理本地模组、查看冲突和备份，分别核对 BepInEx 和原版 LVH 的加载情况。
 
-[版本说明](https://github.com/Only-My-Railgun681/Limbus-Mod-Manager/releases/tag/v0.4.0) · [SHA-256 校验文件](https://github.com/Only-My-Railgun681/Limbus-Mod-Manager/releases/download/v0.4.0/LimbusModManager.exe.sha256) · [反馈问题](https://github.com/Only-My-Railgun681/Limbus-Mod-Manager/issues)
+[版本说明](https://github.com/Only-My-Railgun681/Limbus-Mod-Manager/releases/latest) · [SHA-256 校验文件](https://github.com/Only-My-Railgun681/Limbus-Mod-Manager/releases/latest/download/LimbusModManager.exe.sha256) · [反馈问题](https://github.com/Only-My-Railgun681/Limbus-Mod-Manager/issues)
 
-SHA-256 `dd1134004aafa4236b521327786304211f2baaa2b347f1cd6895a5f7189cf8e9`
+本页介绍 **v0.5.0**。上面的链接指向最新公开版本。请在同一个发布页下载程序与 SHA-256 校验文件，使用 PowerShell 的 `Get-FileHash .\LimbusModManager.exe -Algorithm SHA256` 核对。
 
-> **12 月 24 日游戏更新提示**　Steam Build 27565855 上，实测 BepInEx 793 未能正常启动。v0.4.0 原生支持新版原版 LVH 共享宿主（多包自动优选兼容宿主与较新组件、独立 LVH 模式无需先装 BepInEx）、同库多套语音变体单选、右键「仅外观与语音」预设，以及按 `GameAssembly.dll` 摘要区分「版本匹配 / 更新后待验证 / 不兼容」的更新护盾。若 BepInEx 提示「暂不兼容」，请勿反复重装或删除缓存；可改用独立 LVH 或独立皮肤。
+> **游戏更新后**　Steam Build 27565855 上曾出现 BepInEx 793 无法启动的情况。若加载器提示「暂不兼容」，请勿反复重装或删除缓存。可先使用独立 LVH 或独立皮肤。
 
 > **仅限非商业用途，源码可见。** 可以免费使用、学习、研究、修改及免费分享。严禁任何形式的商用、倒卖、付费搬运或二次打包收费。修改或转载须保留版权声明、[完整许可](LICENSE)与联合署名 **Only.My.Railgun × Antigravity × Codex**。
 >
@@ -27,6 +27,15 @@ SHA-256 `dd1134004aafa4236b521327786304211f2baaa2b347f1cd6895a5f7189cf8e9`
 - 拖入模组整包，选择组件，按罪人、人格或 E.G.O 筛选。支持自定义封面与多套方案。
 - 对照语音与文字。兼容的语音库可以共用或合并，同一条录音有不同改动时可以试听后选留。
 - 在更新后核对已部署文件。出现加载异常时，查看诊断依据，再决定是否停用相应组件。
+
+## v0.5.0 导入指南
+
+- **整合包**　把 ZIP、7z、RAR 或文件夹整体拖入。皮肤、语音、文字、BepInEx 和原版 LVH 可以放在同一包内。展开模组选择组件，切换语音变体时主库与录音库一起切换。
+- **皮肤**　支持单个或多个两级缓存目录下的 `__data`。没有附带卸载文件也可以导入。请保留两级目录名，部署时确认本机备份。单独拖入无目录信息的文件时，必须能唯一匹配本机缓存。
+- **语音**　本机 FMOD 目录里须有同名的原版主库与录音库。可拖入完整文件对，也可以只拖入 `.assets.bank`，主库沿用本机原件。只有布局、编码和槽位兼容的录音才能逐条合并。遇到整库重编码或版本不一致，请按冲突提示选留。
+- **汉化**　支持 `LMM.Text.1`、`Lang/语言目录`、`Localize/CN` 和 `LLC_zh-CN` 下的普通 JSON，也可直接添加同名表。默认目录为 `LLC_zh-CN`，可跟随游戏 `Lang/config.json` 的 `lang` 设置。只比较已有 ID、技能等级和支持的文字字段。完整表中相对本机原件的所有文字差异都可能被视为修改，请先核对文字对照，尤其是不同版本的汉化。
+- **插件与配置**　支持 `BepInEx/config` 的子目录。保留玩家的 `BepInEx.cfg`，不执行安装脚本。原生插件仍需信任。看到挂钩或 FMOD 停止事件提示时，请先核对作者与来源。静态检查无法证明插件安全。
+- **升级**　右键「换新版本」会保留相同组件 ID 的开关。已删除的 ID 从各方案移除，改名后的新 ID 采用新版默认值。包内 `lmm.json` 的选项只能引用已识别的文件，无法指定额外写入位置。
 
 ## 第一次使用
 
