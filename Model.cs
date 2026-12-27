@@ -91,11 +91,20 @@ public class CacheDifference {
     public bool Unregistered,LocalCache,AlreadyBacked;
     public long Bytes;
 }
+public class TextDifference {
+    public string Target,PreviousOriginal,PreviousDeployed,Actual,Mode;
+    public bool Restored;
+}
 public class Plan {
     public List<CacheDifference> CacheDifferences=new List<CacheDifference>();
     public string CacheApproval {get{
         if(CacheDifferences.Count==0)return "";
         return Fs.Hash(Fs.Utf.GetBytes(Fs.Encode(new{Next.Game,Next.Cache,CacheDifferences})));
+    }}
+    public List<TextDifference> TextDifferences=new List<TextDifference>();
+    public string TextApproval {get{
+        if(TextDifferences.Count==0)return "";
+        return Fs.Hash(Fs.Utf.GetBytes(Fs.Encode(new{Next.Game,Next.Cache,TextDifferences})));
     }}
     public List<Decision> Decisions=new List<Decision>();
     public List<string> Conflicts=new List<string>();

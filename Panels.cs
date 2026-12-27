@@ -89,6 +89,10 @@ partial class Desktop {
    var hint=Para("需确认备份 · "+v.Component+" · 现场 "+v.Actual.Substring(0,12)+(v.LocalCache?"…  /  未附还原文件":"…  /  参考 "+v.Expected.Substring(0,12)+"…"),Gold);
    hint.ToolTip=v.Target;body.Children.Add(Gap(Box(hint,Dark,12,6,Edge),0,0,6,6));
   }
+  foreach(var v in p.TextDifferences){
+   var hint=Para((v.Mode=="remerge"?"需确认重新合并 · ":"需确认保留当前汉化 · ")+Path.GetFileName(v.Target)+" · "+(v.Restored?"已还原基线":"新版汉化")+" · 现场 "+v.Actual.Substring(0,12)+"…",Gold);
+   hint.ToolTip=v.Target;body.Children.Add(Gap(Box(hint,Dark,12,6,Edge),0,0,6,6));
+  }
   foreach(var item in messages){var desc=Para(ShortTarget(item),Gold);desc.ToolTip=item;body.Children.Add(Gap(Box(desc,Dark,12,6,Edge),0,0,6,6));}
   if(!p.Changes.Any())body.Children.Add(Gap(Para(p.Conflicts.Any()?"先解决冲突，再核对完整变更。":Dirty()?"无文件写入，确认后仅同步方案记录。":"所有托管文件均已同步。",Light,14),4,14));
   foreach(var step in p.Changes.Where(s=>!p.Decisions.Any(r=>r.Blocks&&Fs.Eq.Equals(r.Slot,s.Target))).OrderBy(s=>s.Mode).ThenBy(s=>s.Target)){
@@ -98,8 +102,8 @@ partial class Desktop {
    body.Children.Add(Gap(Box(row,Dark,10,9),0,0,6,3));
   }
   layout.Children.Add(Scroll(body));
-  dialog=Dialog(p.Restore?RestoreTitle:"部署前变更预览",800,Math.Min(535,240+merged.Length*66+p.Changes.Count*39+(messages.Length+p.CacheDifferences.Count)*48),layout);
+  dialog=Dialog(p.Restore?RestoreTitle:"部署前变更预览",800,Math.Min(535,240+merged.Length*66+p.Changes.Count*39+(messages.Length+p.CacheDifferences.Count+p.TextDifferences.Count)*48),layout);
   Present(dialog);
-  if(approve&&!preview&&ConfirmCache(p))Work("正在写入并复核…",()=>{var done=m.Apply(p.Restore,p.CacheApproval);if(!p.Restore)RecordDeploy(done);return p.Restore?"已恢复，保留外部 "+(p.Registered+p.Unknown)+" 组":notice;});
+  if(approve&&!preview&&ConfirmCache(p)&&ConfirmText(p))Work("正在写入并复核…",()=>{var done=m.Apply(p.Restore,p.CacheApproval,p.TextApproval);if(!p.Restore)RecordDeploy(done);return p.Restore?"已恢复，保留外部 "+(p.Registered+p.Unknown)+" 组":notice;});
  }
 }

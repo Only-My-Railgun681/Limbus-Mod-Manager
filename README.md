@@ -1,4 +1,4 @@
-# LMM · Limbus Mod Manager v0.5.0
+# LMM · Limbus Mod Manager v0.5.1
 
 ## [下载最新已发布的 LimbusModManager.exe](https://github.com/Only-My-Railgun681/Limbus-Mod-Manager/releases/latest/download/LimbusModManager.exe)
 
@@ -8,7 +8,7 @@ LMM 是《边狱公司》的模组管理器。可以管理本地模组、查看�
 
 [版本说明](https://github.com/Only-My-Railgun681/Limbus-Mod-Manager/releases/latest) · [SHA-256 校验文件](https://github.com/Only-My-Railgun681/Limbus-Mod-Manager/releases/latest/download/LimbusModManager.exe.sha256) · [反馈问题](https://github.com/Only-My-Railgun681/Limbus-Mod-Manager/issues)
 
-本页介绍 **v0.5.0**。上面的链接指向最新公开版本。请在同一个发布页下载程序与 SHA-256 校验文件，使用 PowerShell 的 `Get-FileHash .\LimbusModManager.exe -Algorithm SHA256` 核对。
+本页介绍 **v0.5.1**。上面的链接指向最新公开版本。请在同一个发布页下载程序与 SHA-256 校验文件，使用 PowerShell 的 `Get-FileHash .\LimbusModManager.exe -Algorithm SHA256` 核对。
 
 > **游戏更新后**　Steam Build 27565855 上曾出现 BepInEx 793 无法启动的情况。若加载器提示「暂不兼容」，请勿反复重装或删除缓存。可先使用独立 LVH 或独立皮肤。
 
@@ -28,12 +28,12 @@ LMM 是《边狱公司》的模组管理器。可以管理本地模组、查看�
 - 对照语音与文字。兼容的语音库可以共用或合并，同一条录音有不同改动时可以试听后选留。
 - 在更新后核对已部署文件。出现加载异常时，查看诊断依据，再决定是否停用相应组件。
 
-## v0.5.0 导入指南
+## v0.5.1 导入指南
 
 - **整合包**　把 ZIP、7z、RAR 或文件夹整体拖入。皮肤、语音、文字、BepInEx 和原版 LVH 可以放在同一包内。展开模组选择组件，切换语音变体时主库与录音库一起切换。
 - **皮肤**　支持单个或多个两级缓存目录下的 `__data`。没有附带卸载文件也可以导入。请保留两级目录名，部署时确认本机备份。单独拖入无目录信息的文件时，必须能唯一匹配本机缓存。
 - **语音**　本机 FMOD 目录里须有同名的原版主库与录音库。可拖入完整文件对，也可以只拖入 `.assets.bank`，主库沿用本机原件。只有布局、编码和槽位兼容的录音才能逐条合并。遇到整库重编码或版本不一致，请按冲突提示选留。
-- **汉化**　支持 `LMM.Text.1`、`Lang/语言目录`、`Localize/CN` 和 `LLC_zh-CN` 下的普通 JSON，也可直接添加同名表。默认目录为 `LLC_zh-CN`，可跟随游戏 `Lang/config.json` 的 `lang` 设置。只比较已有 ID、技能等级和支持的文字字段。完整表中相对本机原件的所有文字差异都可能被视为修改，请先核对文字对照，尤其是不同版本的汉化。
+- **汉化**　支持 `LMM.Text.1`、`Lang/语言目录`、`Localize/CN` 和 `LLC_zh-CN` 下的普通 JSON，也可直接添加同名表。默认目录为 `LLC_zh-CN`，可跟随游戏 `Lang/config.json` 的 `lang` 设置。只比较已有 ID、技能等级和支持的文字字段。完整表中相对本机原件的所有文字差异都可能被视为修改，请先核对文字对照，尤其是不同版本的汉化。当汉化文件被浮士德启动器或零协会更新器还原或更新后，部署预览会提示确认备份当前文件并以新版汉化重新合并（停用或恢复时则解除托管并保留新版汉化）；纯富文本标签变化（如 `<color>`）不会误判为版本不兼容。
 - **插件与配置**　支持 `BepInEx/config` 的子目录。保留玩家的 `BepInEx.cfg`，不执行安装脚本。原生插件仍需信任。看到挂钩或 FMOD 停止事件提示时，请先核对作者与来源。静态检查无法证明插件安全。
 - **升级**　右键「换新版本」会保留相同组件 ID 的开关。已删除的 ID 从各方案移除，改名后的新 ID 采用新版默认值。包内 `lmm.json` 的选项只能引用已识别的文件，无法指定额外写入位置。
 

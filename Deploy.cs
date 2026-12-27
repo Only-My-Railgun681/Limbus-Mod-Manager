@@ -121,7 +121,7 @@ public partial class Manager {
                     if(TextTarget(k)||VoiceBank(part)&&choice!=null&&choice.State=="合并"){
                         if(held.Contains(k))p.Conflicts.Add("外部项目占用 · "+k);
                         if(composed.Add(k)){
-                            try{PlanComposition(k,mods,old,desired,generated);}
+                            try{PlanComposition(k,mods,old,desired,generated,p.TextDifferences);}
                             catch(Exception e){p.Conflicts.Add(Path.GetFileName(k)+" · "+e.Message+"。可关闭对应组件后重试");}
                         }
                         continue;
@@ -186,6 +186,20 @@ public partial class Manager {
                     Fs.Need(was.Original==null||Fs.Actual(Blob(was.Original))==was.Original,"原件备份缺失 · "+k);
                     continue;
                 }
+                TextDifference textDiff=null;
+                if(TextTarget(k)&&was!=null&&cur!=null&&cur!=was.Hash){
+                    textDiff=p.TextDifferences.FirstOrDefault(d=>Fs.Eq.Equals(d.Target,k));
+                    if(next!=null&&textDiff!=null&&textDiff.Actual==cur&&textDiff.Mode=="remerge"){
+                        expected=cur;
+                    }else if(next==null){
+                        bool validLive=false;
+                        try{new TextTable(Target(k),cur);validLive=true;}catch{}
+                        if(validLive){
+                            if(textDiff==null)p.TextDifferences.Add(new TextDifference{Target=k,PreviousOriginal=was.Original,PreviousDeployed=was.Hash,Actual=cur,Restored=cur==was.Original,Mode="release"});
+                            continue;
+                        }
+                    }
+                }
                 if(k.StartsWith("cache/")&&next!=null){
                     string known;
                     var owner=mods.Single(x=>x.Id==next.Id);
@@ -226,7 +240,7 @@ public partial class Manager {
                 }
                 string dst=next==null?was.Original:next.Hash;
                 if(next!=null){
-                    if(was!=null)Fs.Need(was.Original==next.Original,"原始归属不符");
+                    if(was!=null)Fs.Need(was.Original==next.Original||(textDiff!=null&&textDiff.Mode=="remerge"&&next.Original==cur),"原始归属不符");
                     if(cur==dst && was!=null)next.Link=was.Link;
                     p.Next.Files.Add(next);
                 }
@@ -259,7 +273,8 @@ public partial class Manager {
         foreach(var s in j.Changes){
             var old=j.Prior.Files.SingleOrDefault(x=>x.Target==s.Target);
             var next=j.Next.Files.SingleOrDefault(x=>x.Target==s.Target);
-            Fs.Need(set.Add(s.Target)&&(old!=null||next!=null)&&s.Before==(old==null?next.Original:old.Hash)&&s.After==(next==null?old.Original:next.Hash),"非法的事务操作");
+            bool textRefresh=TextTarget(s.Target)&&old!=null&&next!=null&&next.Original!=old.Hash&&s.Before==next.Original&&s.After==next.Hash&&Fs.Digest(s.Before);
+            Fs.Need(set.Add(s.Target)&&(old!=null||next!=null)&&(textRefresh||s.Before==(old==null?next.Original:old.Hash)&&s.After==(next==null?old.Original:next.Hash)),"非法的事务操作");
             if(s.Before!=null)Fs.Need(Fs.Actual(Blob(s.Before))==s.Before,"缺少回滚原件 "+s.Target);
         }
     }
@@ -340,15 +355,16 @@ public partial class Manager {
     }
     public bool LinkReady { get{return !String.IsNullOrEmpty(Game)&&CanLink(Plugins+"x.dll");} }
     public int Convertible {get{return Installed.Files.Count(x=>!x.Link&&CanLink(x.Target));}}
-    public Plan Relink(){return Apply(false,true,"");}
-    public Plan Apply(bool restore,string cacheApproval=""){return Apply(restore,false,cacheApproval);}
-    Plan Apply(bool restore,bool relink,string cacheApproval){
+    public Plan Relink(){return Apply(false,true,"","");}
+    public Plan Apply(bool restore,string cacheApproval="",string textApproval=""){return Apply(restore,false,cacheApproval,textApproval);}
+    Plan Apply(bool restore,bool relink,string cacheApproval,string textApproval){
         using(Lock()){
             Closed();
             var generated=new Dictionary<string,byte[]>();
             var p=Compute(Scan(),restore,generated);
             Fs.Need(p.Conflicts.Count==0,String.Join("\n",p.Conflicts.Take(8)));
             Fs.Need(p.CacheApproval==(cacheApproval??""),"缓存版本差异未确认或现场已变化，请重新预览并确认备份");
+            Fs.Need(p.TextApproval==(textApproval??""),"汉化基线差异未确认或现场已变化，请重新预览并确认重新合并");
             return CommitPlan(p,relink,generated,null);
         }
     }
@@ -373,6 +389,13 @@ public partial class Manager {
                 if(diff.Actual==diff.Install)Keep(Target(diff.Target),diff.Actual);
                 Fs.Need(Fs.Actual(Blob(diff.Actual))==diff.Actual,"现场缓存备份校验失败");
             }
+            foreach(var diff in p.TextDifferences){
+                Fs.Need(Fs.Actual(Target(diff.Target))==diff.Actual,"确认后汉化文件已变化，请重新预览");
+                if(diff.Mode=="remerge"){
+                    Keep(Target(diff.Target),diff.Actual);
+                    Fs.Need(Fs.Actual(Blob(diff.Actual))==diff.Actual,"现场汉化备份校验失败");
+                }
+            }
             var j=new Journal{Game=Game,Cache=Cache,Tx=p.Next.Tx,Changes=p.Changes,Prior=Installed,Next=p.Next};
             VerifyChanges(j);Closed();
             string pending=FileAt("pending.json");Fs.Need(!Fs.Exists(pending),"事务冲突");
@@ -390,6 +413,8 @@ public partial class Manager {
                     if(j.Changes.Any(s=>s.Target==Entry||NativeTarget(s.Target)))j.Next.NativeSince=DateTime.UtcNow.Ticks;
                     if(releases!=null)foreach(var pair in releases)
                         Fs.Need(Fs.Actual(Target(pair.Key))==pair.Value,"体检期间文件已变化，停止调整回执");
+                    foreach(var diff in p.TextDifferences.Where(d=>d.Mode=="release"))
+                        Fs.Need(Fs.Actual(Target(diff.Target))==diff.Actual,"确认后汉化文件已变化，停止调整回执");
                     WriteReceipt(j.Next);Fault(-1);File.Delete(pending);
                 }catch{
                     if(!IsRunning())RollBack(j);

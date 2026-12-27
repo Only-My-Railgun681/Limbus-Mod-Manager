@@ -205,7 +205,7 @@ public partial class Manager {
                 Fs.Need(row.ContainsKey(x.Field)&&row[x.Field] is string,"缺少字段 · "+x.Key);
                 string old=(string)row[x.Field];
                 if(old==x.After)continue;
-                Fs.Need(x.Before==null||old==x.Before,"原文与补丁版本不同 · "+x.Key);
+                Fs.Need(x.Before==null||old==x.Before||(Manager.Simple(old)!=""&&Manager.Simple(old)==Manager.Simple(x.Before)),"原文与补丁版本不同 · "+x.Key);
                 Fields[x.Key]=row;
                 string prior;
                 Fs.Need(!result.Edits.TryGetValue(x.Key,out prior)||prior==x.After,"包内同一字段有不同改动 · "+x.Key);
@@ -217,6 +217,19 @@ public partial class Manager {
             foreach(var x in changes)Fields[x.Key][x.Key.Split(' ').Last()]=x.Value;
             return changes.Count==0?Original:Fs.Utf.GetBytes(Fs.Encode(Doc));
         }
+    }
+    string LiveTextBase(string target,out bool drifted){
+        drifted=false;
+        string livePath=GP(target);
+        var rec=Installed.Files.FirstOrDefault(t=>Fs.Eq.Equals(t.Target,target));
+        if(rec!=null){
+            string liveHash=Fs.Actual(livePath);
+            if(liveHash!=null&&liveHash!=rec.Hash){
+                drifted=true;
+                return livePath;
+            }
+        }
+        return BaseText(target);
     }
     void TextLines(ContentReport report,Part part){
         string file=BaseText(part.Target);string hash=Fs.Actual(file);

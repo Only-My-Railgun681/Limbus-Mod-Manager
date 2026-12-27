@@ -53,7 +53,8 @@ public partial class Manager {
                     if(text){
                         if(table==null){
                             Fs.Need(g.Key.StartsWith(LanguageDir(),StringComparison.OrdinalIgnoreCase),"汉化目录已切换，请重新导入文字组件");
-                            string file=BaseText(g.Key);string hash=Fs.Actual(file);
+                            bool drifted;
+                            string file=LiveTextBase(g.Key,out drifted);string hash=Fs.Actual(file);
                             Fs.Need(hash!=null,"未安装对应的零协会汉化");table=new TextTable(file,hash);
                         }
                         a.MergeData[k]=table.Read(g.Key,part.Hash,Blob(part.Hash));
@@ -146,18 +147,25 @@ public partial class Manager {
         }
         return stock.Build(banks,ResolveChanges(key,inputs,data,profile,null));
     }
-    void PlanComposition(string key,List<Mod> mods,Dictionary<string,Record> old,Dictionary<string,Record> desired,Dictionary<string,byte[]> generated){
+    void PlanComposition(string key,List<Mod> mods,Dictionary<string,Record> old,Dictionary<string,Record> desired,Dictionary<string,byte[]> generated,List<TextDifference> textDiffs=null){
         var inputs=mods.SelectMany(m=>Enabled(m,Db.Current).Where(p=>p.Target==key).Select(p=>new{m.Id,p.Hash}))
             .OrderBy(x=>x.Id,StringComparer.Ordinal).ToDictionary(x=>x.Id,x=>x.Hash);
         Record prior;
-        string before=old.TryGetValue(key,out prior)?prior.Original:Fs.Actual(GP(key));
+        bool hasPrior=old.TryGetValue(key,out prior);
+        string liveHash=TextTarget(key)&&hasPrior?Fs.Actual(GP(key)):null;
+        bool drifted=TextTarget(key)&&hasPrior&&liveHash!=null&&liveHash!=prior.Hash;
+        string before=drifted?liveHash:hasPrior?prior.Original:Fs.Actual(GP(key));
         Fs.Need(before!=null,"缺少待合并的原件");
         if(BankTarget(key))Fs.Need(mods.SelectMany(m=>Enabled(m,Db.Current)).Where(p=>p.Target==key).All(p=>p.Original==before),"录音库基线已变化，请重新导入");
         byte[] data=Compose(key,before,inputs,Db.Current);
         string hash=Fs.Hash(data);
-        if(hash==before)return;
+        if(hash==before){
+            if(drifted&&textDiffs!=null)textDiffs.Add(new TextDifference{Target=key,PreviousOriginal=prior.Original,PreviousDeployed=prior.Hash,Actual=liveHash,Restored=liveHash==prior.Original,Mode="release"});
+            return;
+        }
         if(generated!=null)generated[hash]=data;
         desired.Add(key,new Record{Id=inputs.Keys.First(),Target=key,Hash=hash,Original=before,Inputs=inputs});
+        if(drifted&&textDiffs!=null)textDiffs.Add(new TextDifference{Target=key,PreviousOriginal=prior.Original,PreviousDeployed=prior.Hash,Actual=liveHash,Restored=liveHash==prior.Original,Mode="remerge"});
     }
     void CheckComposition(Record item,Receipt rec){
         Fs.Need(item.PackageOriginal==null&&!item.Link&&Fs.Digest(item.Original)&&item.Inputs.Count>0&&item.Inputs.ContainsKey(item.Id),"合并回执不完整");

@@ -53,7 +53,8 @@ public partial class Manager {
             if(cur==r.Hash)continue;
             failed.Add(r.Target);
             bool safe=cur==null||cur!="unreadable"&&ResourceKey(r.Target);
-            string why=cur==null?"已部署文件缺失":cur=="unreadable"?"无法读取已部署文件":"已部署内容发生变化";
+            bool textDrift=cur!=null&&cur!="unreadable"&&TextTarget(r.Target);
+            string why=cur==null?"已部署文件缺失":cur=="unreadable"?"无法读取已部署文件":textDrift?"汉化表已被外部更新或还原，可在部署时按当前汉化重新合并":"已部署内容发生变化";
             var owners=Db.Items.Where(x=>r.Includes(x.Id)||parts.ContainsKey(x.Id)&&parts[x.Id].Any(p=>Fs.Eq.Equals(p.Target,r.Target))).ToArray();
             if(r.Target==Alt)owners=active.Where(x=>DirectOn(x,Db.Current)).ToArray();
             if(owners.Length==0)add(new Finding{Target=r.Target,Name="加载器",Reason=why});
@@ -61,7 +62,7 @@ public partial class Manager {
                 if(r.Target==Alt)continue;
                 var f=FindingFor(x,r.Target,why);
                 f.Observed=cur;f.Release=safe;
-                if(!safe){f.Reason+="，请先核对外部修改";f.Actionable=false;}
+                if(!safe){if(!textDrift)f.Reason+="，请先核对外部修改";f.Actionable=false;}
                 if(f.Release&&!f.Actionable&&!Db.Current.On.Contains(x.Id))f.Component="已关闭 · 仅保留现场文件";
                 add(f);
             }

@@ -80,12 +80,12 @@ partial class Desktop {
   catch(Exception e){Report(e);return;}finally{Freeze(false);Bar();}
   if(restore||!commit){ReviewPlan(plan,commit);return;}
   if(plan.Conflicts.Any()){ShowBlockers(plan);return;}
-  if(!plan.CacheDifferences.Any()&&!plan.Changes.Any()&&!Dirty()){
+  if(!plan.CacheDifferences.Any()&&!plan.TextDifferences.Any()&&!plan.Changes.Any()&&!Dirty()){
    notice="当前方案已部署，无需更改";Bar();return;
   }
-  if(!ConfirmCache(plan))return;
-  string approval=plan.CacheApproval;
-  Work("正在部署…",()=>{RecordDeploy(m.Apply(false,approval));return notice;});
+  if(!ConfirmCache(plan)||!ConfirmText(plan))return;
+  string approval=plan.CacheApproval,textApproval=plan.TextApproval;
+  Work("正在部署…",()=>{RecordDeploy(m.Apply(false,approval,textApproval));return notice;});
  }
  async void Launch(){
   if(preview||busy||saving)return;
@@ -103,7 +103,7 @@ partial class Desktop {
    if(k==0){
     if(p.Conflicts.Any()){ShowBlockers(p);return;}
     ProgressText("正在部署…");
-    var done=await Task.Run(()=>m.Apply(false,p.CacheApproval));RecordDeploy(done);applied=true;
+    var done=await Task.Run(()=>m.Apply(false,p.CacheApproval,p.TextApproval));RecordDeploy(done);applied=true;
    }
    ProgressText("正在启动游戏…");
    await Task.Run(()=>{

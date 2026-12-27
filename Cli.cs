@@ -16,7 +16,7 @@ lmm [--home 仓库] [--game 游戏目录] [--cache 缓存根目录] 命令
   import 路径  | enable ID | disable ID | forget ID
   approve ID 完整SHA256 --confirm
   profile new|clone|use|delete 方案名
-  deploy --confirm [--accept-cache 本次plan返回的CacheApproval] | restore --confirm | recover --confirm
+  deploy --confirm [--accept-cache 本次plan返回的CacheApproval] [--accept-text 本次plan返回的TextApproval] | restore --confirm | recover --confirm
   paths 游戏根目录 缓存根目录
 默认只预览。restore 只恢复 LMM 回执文件，保留外部模组。";
     public static int Main(string[] raw){
@@ -32,7 +32,7 @@ lmm [--home 仓库] [--game 游戏目录] [--cache 缓存根目录] 命令
         try{
             var args=raw.ToList();
             Func<string,string> read=key=>{int idx=args.IndexOf(key);if(idx<0)return null;string v=args[idx+1];args.RemoveRange(idx,2);return v;};
-            string home=read("--home"),game=read("--game"),cache=read("--cache"),acceptCache=read("--accept-cache");
+            string home=read("--home"),game=read("--game"),cache=read("--cache"),acceptCache=read("--accept-cache"),acceptText=read("--accept-text");
             bool yes=args.Remove("--confirm");string cmd=args.FirstOrDefault()??"help";
             if(cmd=="help"||cmd=="--help"){Console.WriteLine(Help);return 0;}
             var m=new Manager(home,game,cache);object result;
@@ -71,8 +71,8 @@ lmm [--home 仓库] [--game 游戏目录] [--cache 缓存根目录] 命令
             case "recover":Fs.Need(yes,"需 --confirm");m.Recover();result="ok";break;
             case "plan":case "deploy":case "plan-restore":case "restore":
                 bool restore=cmd.Contains("restore");bool apply=yes&&(cmd=="restore"||cmd=="deploy");
-                var plan=apply?m.Apply(restore,acceptCache):m.Preview(restore);
-                result=new{applied=apply,restore,plan.Summary,plan.Registered,plan.Unknown,plan.UnknownCache,plan.Kept,plan.CacheDifferences,plan.CacheApproval,plan.Conflicts,plan.Changes,merges=plan.Decisions.Where(d=>d.State=="合并"||d.State=="整库共用"||d.Parent!="").ToArray()};
+                var plan=apply?m.Apply(restore,acceptCache,acceptText):m.Preview(restore);
+                result=new{applied=apply,restore,plan.Summary,plan.Registered,plan.Unknown,plan.UnknownCache,plan.Kept,plan.CacheDifferences,plan.CacheApproval,plan.TextDifferences,plan.TextApproval,plan.Conflicts,plan.Changes,merges=plan.Decisions.Where(d=>d.State=="合并"||d.State=="整库共用"||d.Parent!="").ToArray()};
                 if(plan.Conflicts.Count>0){Console.WriteLine(Fs.Encode(result));return 3;}
                 break;
             case "identities":{
